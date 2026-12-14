@@ -197,7 +197,7 @@ dv column add lookup --table cts_project --schema-name cts_accountid --display-n
 dv choice create --schema-name cts_priority --display-name "Priority" --option "Low" --option "High"
 ```
 
-Choice options get the values `<option value prefix> × 10000`, plus 1 for each option after the first, from the publisher of the solution. Lookups delete the link, not the record, when the referenced record is deleted.
+Choice options get the values `<option value prefix> × 10000`, plus 1 for each option after the first, from the publisher of the solution. Lookups delete the link, not the record, when the referenced record is deleted. Dataverse adds the table a lookup, customer or polymorphic column refers to, such as account, to the solution, without its columns, as the maker portal does.
 
 ### Records
 
