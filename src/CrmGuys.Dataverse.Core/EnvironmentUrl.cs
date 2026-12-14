@@ -1,12 +1,14 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Text.Json.Serialization;
 
 namespace CrmGuys.Dataverse.Core;
 
 /// <summary>
 /// The root URL of a Dataverse environment, such as <c>https://contoso.crm4.dynamics.com</c>.
 /// Two instances are equal when they address the same environment, regardless of how the
-/// input was written.
+/// input was written. Serialises to JSON as its string form.
 /// </summary>
+[JsonConverter(typeof(EnvironmentUrlJsonConverter))]
 public sealed record EnvironmentUrl
 {
     private EnvironmentUrl(Uri root) => Root = root;

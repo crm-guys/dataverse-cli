@@ -1,36 +1,61 @@
-using System.CommandLine;
-
 namespace CrmGuys.Dataverse.Cli.Tests;
 
-public class CliAppTests
+public sealed class CliAppTests : IDisposable
 {
+    private readonly DvHarness _dv = new();
+
+    public void Dispose() => _dv.Dispose();
+
     [Theory]
     [InlineData("--version")]
     [InlineData("--help")]
-    public void Built_in_options_succeed(string option)
+    public async Task Built_in_options_succeed(string option)
     {
-        var (exitCode, output, _) = Run(option);
+        var result = await _dv.RunAsync(option);
 
-        Assert.Equal(0, exitCode);
-        Assert.NotEmpty(output);
+        Assert.Equal(0, result.ExitCode);
+        Assert.NotEmpty(result.Output);
+    }
+
+    [Theory]
+    [InlineData("no-such-command")]
+    [InlineData("profile", "create", "dev")]
+    [InlineData("profile", "create", "dev", "--environment", "http://insecure.example.com")]
+    [InlineData("profile", "list", "--no-such-option")]
+    public async Task An_invalid_command_line_is_a_usage_error(params string[] args)
+    {
+        var result = await _dv.RunAsync(args);
+
+        Assert.Equal(2, result.ExitCode);
+        Assert.NotEmpty(result.Error);
     }
 
     [Fact]
-    public void Unknown_command_fails_and_reports_it()
+    public async Task A_command_group_without_a_subcommand_is_a_usage_error()
     {
-        var (exitCode, _, error) = Run("no-such-command");
+        var result = await _dv.RunAsync("profile");
 
-        Assert.NotEqual(0, exitCode);
-        Assert.Contains("no-such-command", error, StringComparison.Ordinal);
+        Assert.Equal(2, result.ExitCode);
     }
 
-    private static (int ExitCode, string Output, string Error) Run(params string[] args)
+    [Fact]
+    public async Task With_json_an_invalid_command_line_writes_one_error_document_to_stdout()
     {
-        using var output = new StringWriter();
-        using var error = new StringWriter();
-        var exitCode = CliApp.CreateRootCommand()
-            .Parse(args)
-            .Invoke(new InvocationConfiguration { Output = output, Error = error });
-        return (exitCode, output.ToString(), error.ToString());
+        var result = await _dv.RunAsync("profile", "create", "dev", "--json");
+
+        Assert.Equal(2, result.ExitCode);
+        var error = result.Json().GetProperty("error");
+        Assert.Equal("usage", error.GetProperty("kind").GetString());
+        Assert.Contains("--environment", error.GetProperty("message").GetString(), StringComparison.Ordinal);
+        Assert.Contains("--environment", result.Error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Global_options_are_accepted_before_the_command()
+    {
+        var result = await _dv.RunAsync("--json", "profile", "list");
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal(0, result.Json().GetProperty("profiles").GetArrayLength());
     }
 }

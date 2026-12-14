@@ -1,12 +1,58 @@
 using System.CommandLine;
+using CrmGuys.Dataverse.Cli.Commands;
 
 namespace CrmGuys.Dataverse.Cli;
 
-/// <summary>Builds the command tree of the <c>dv</c> tool.</summary>
+/// <summary>Builds the command tree of the <c>dv</c> tool and runs it.</summary>
 internal static class CliApp
 {
-    /// <summary>Creates the root command with every subcommand registered.</summary>
-    /// <returns>The root command, ready to parse arguments.</returns>
-    internal static RootCommand CreateRootCommand() =>
-        new("Command-line tool for Microsoft Dataverse: deploy plugins and web resources, and work with solutions and data.");
+    /// <summary>
+    /// Parses and runs a command line. An invalid command line exits with
+    /// <see cref="ExitCodes.Usage"/>; with <c>--json</c> its errors are also written as a JSON
+    /// error document.
+    /// </summary>
+    /// <param name="args">The command-line arguments.</param>
+    /// <param name="services">The services the commands use.</param>
+    /// <param name="configuration">Where output goes.</param>
+    /// <param name="cancellationToken">Cancels the command.</param>
+    /// <returns>The process exit code.</returns>
+    internal static async Task<int> RunAsync(
+        string[] args,
+        IServiceProvider services,
+        InvocationConfiguration configuration,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(configuration);
+        var globals = new GlobalOptions();
+        var parseResult = CreateRootCommand(services, globals).Parse(args);
+        if (parseResult.Errors.Count == 0)
+        {
+            return await parseResult.InvokeAsync(configuration, cancellationToken).ConfigureAwait(false);
+        }
+
+        if (parseResult.GetResult(globals.Json) is null)
+        {
+            // prints the errors and the help of the command
+            await parseResult.InvokeAsync(configuration, cancellationToken).ConfigureAwait(false);
+        }
+        else
+        {
+            var message = string.Join(Environment.NewLine, parseResult.Errors.Select(e => e.Message));
+            CommandFailure.Usage(message).Write(configuration.Output, configuration.Error, json: true);
+        }
+
+        return ExitCodes.Usage;
+    }
+
+    private static RootCommand CreateRootCommand(IServiceProvider services, GlobalOptions globals)
+    {
+        var root = new RootCommand(
+            "Command-line tool for Microsoft Dataverse: deploy plugins and web resources, and work with solutions and data.")
+        {
+            ProfileCommands.Create(globals, services),
+            StatusCommand.Create(globals, services),
+        };
+        globals.AddTo(root);
+        return root;
+    }
 }

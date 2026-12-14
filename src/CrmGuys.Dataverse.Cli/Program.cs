@@ -1,3 +1,5 @@
+using System.CommandLine;
 using CrmGuys.Dataverse.Cli;
 
-return await CliApp.CreateRootCommand().Parse(args).InvokeAsync();
+using var services = CliServices.Build(CliSettings.FromProcess());
+return await CliApp.RunAsync(args, services, new InvocationConfiguration());
