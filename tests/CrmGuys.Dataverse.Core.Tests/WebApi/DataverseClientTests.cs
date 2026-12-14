@@ -144,4 +144,75 @@ public sealed class DataverseClientTests : IDisposable
 
         await Assert.ThrowsAsync<DataverseException>(() => client.GetCollectionAsync<int>("solutions", Ct));
     }
+
+    [Fact]
+    public async Task GetCollection_sends_extra_headers_and_stops_after_max_items()
+    {
+        _api.Handler
+            .Respond(HttpStatusCode.OK, """{ "value": [1, 2], "@odata.nextLink": "https://contoso.crm4.dynamics.com/api/data/v9.2/accounts?$skiptoken=abc" }""")
+            .Respond(HttpStatusCode.OK, """{ "value": [3, 4], "@odata.nextLink": "https://contoso.crm4.dynamics.com/api/data/v9.2/accounts?$skiptoken=def" }""");
+        var client = _api.CreateClient();
+
+        var items = await client.GetCollectionAsync<int>("accounts", new Dictionary<string, string> { ["Prefer"] = "odata.maxpagesize=2" }, 3, Ct);
+
+        Assert.Equal([1, 2, 3], items);
+        Assert.Equal(2, _api.Handler.Requests.Count);
+        Assert.All(_api.Handler.Requests, r => Assert.Equal("odata.maxpagesize=2", r.Header("Prefer")));
+    }
+
+    [Fact]
+    public async Task CreateForId_returns_the_id_of_the_entity_id_header_and_sends_extra_headers()
+    {
+        var id = Guid.NewGuid();
+        _api.Handler.Respond(
+            HttpStatusCode.NoContent,
+            configure: r => r.Headers.Add("OData-EntityId", $"https://contoso.crm4.dynamics.com/api/data/v9.2/EntityDefinitions({id})"));
+        var client = _api.CreateClient();
+
+        var created = await client.CreateForIdAsync(
+            "EntityDefinitions", new { SchemaName = "cts_project" }, new Dictionary<string, string> { ["MSCRM.SolutionUniqueName"] = "contoso_core" }, Ct);
+
+        var request = Assert.Single(_api.Handler.Requests);
+        Assert.Equal(id, created);
+        Assert.Equal(HttpMethod.Post, request.Method);
+        Assert.Equal("contoso_core", request.Header("MSCRM.SolutionUniqueName"));
+        Assert.Null(request.Header("Prefer"));
+        Assert.Equal("cts_project", JsonDocument.Parse(request.Body!).RootElement.GetProperty("schemaName").GetString());
+    }
+
+    [Fact]
+    public async Task CreateForId_fails_when_dataverse_reports_no_id()
+    {
+        _api.Handler.Respond(HttpStatusCode.NoContent);
+        var client = _api.CreateClient();
+
+        await Assert.ThrowsAsync<DataverseException>(() => client.CreateForIdAsync("accounts", new { name = "x" }, null, Ct));
+    }
+
+    [Fact]
+    public async Task Invoke_posts_the_parameters_to_the_action_and_reads_the_answer()
+    {
+        _api.Handler.Respond(HttpStatusCode.OK, """{ "id": "x" }""");
+        var client = _api.CreateClient();
+
+        var result = await client.InvokeAsync<JsonElement>("AddSolutionComponent", new Dictionary<string, object?> { ["ComponentType"] = 1 }, Ct);
+
+        var request = Assert.Single(_api.Handler.Requests);
+        Assert.Equal("x", result.GetProperty("id").GetString());
+        Assert.Equal("https://contoso.crm4.dynamics.com/api/data/v9.2/AddSolutionComponent", request.Uri.ToString());
+        Assert.Equal(1, JsonDocument.Parse(request.Body!).RootElement.GetProperty("ComponentType").GetInt32());
+    }
+
+    [Fact]
+    public async Task Delete_sends_a_delete_request()
+    {
+        _api.Handler.Respond(HttpStatusCode.NoContent);
+        var client = _api.CreateClient();
+
+        await client.DeleteAsync("EntityDefinitions(11111111-1111-1111-1111-111111111111)", Ct);
+
+        var request = Assert.Single(_api.Handler.Requests);
+        Assert.Equal(HttpMethod.Delete, request.Method);
+        Assert.EndsWith("EntityDefinitions(11111111-1111-1111-1111-111111111111)", request.Uri.ToString(), StringComparison.Ordinal);
+    }
 }

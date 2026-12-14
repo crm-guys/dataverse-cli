@@ -36,9 +36,19 @@ public sealed class DataverseClient
     /// <param name="cancellationToken">Cancels the request.</param>
     /// <returns>The resource.</returns>
     /// <exception cref="DataverseException">The request failed or the body is not the expected JSON.</exception>
-    public async Task<T> GetAsync<T>(string path, CancellationToken cancellationToken)
+    public Task<T> GetAsync<T>(string path, CancellationToken cancellationToken) => GetAsync<T>(path, null, cancellationToken);
+
+    /// <summary>Reads one resource, sending extra request headers such as <c>Prefer</c>.</summary>
+    /// <typeparam name="T">The type to read the JSON body into.</typeparam>
+    /// <param name="path">The path relative to the Web API.</param>
+    /// <param name="headers">Extra request headers, or <see langword="null"/> for none.</param>
+    /// <param name="cancellationToken">Cancels the request.</param>
+    /// <returns>The resource.</returns>
+    /// <exception cref="DataverseException">The request failed or the body is not the expected JSON.</exception>
+    public async Task<T> GetAsync<T>(string path, IReadOnlyDictionary<string, string>? headers, CancellationToken cancellationToken)
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, Relative(path));
+        AddHeaders(request, headers);
         using var response = await SendAsync(request, cancellationToken).ConfigureAwait(false);
         return await ReadAsync<T>(response, cancellationToken).ConfigureAwait(false);
     }
@@ -49,15 +59,38 @@ public sealed class DataverseClient
     /// <param name="cancellationToken">Cancels the requests.</param>
     /// <returns>The items of all pages.</returns>
     /// <exception cref="DataverseException">A request failed or a body is not the expected JSON.</exception>
-    public async Task<IReadOnlyList<T>> GetCollectionAsync<T>(string path, CancellationToken cancellationToken)
+    public Task<IReadOnlyList<T>> GetCollectionAsync<T>(string path, CancellationToken cancellationToken) =>
+        GetCollectionAsync<T>(path, null, null, cancellationToken);
+
+    /// <summary>
+    /// Reads a collection, following <c>@odata.nextLink</c> until the last page or until enough
+    /// items are read, sending extra request headers with every page.
+    /// </summary>
+    /// <typeparam name="T">The type to read each item into.</typeparam>
+    /// <param name="path">The path relative to the Web API.</param>
+    /// <param name="headers">Extra request headers, such as <c>Prefer</c>, or <see langword="null"/> for none.</param>
+    /// <param name="maxItems">The most items to return, or <see langword="null"/> for all.</param>
+    /// <param name="cancellationToken">Cancels the requests.</param>
+    /// <returns>The items of all pages read, at most <paramref name="maxItems"/>.</returns>
+    /// <exception cref="DataverseException">A request failed or a body is not the expected JSON.</exception>
+    public async Task<IReadOnlyList<T>> GetCollectionAsync<T>(
+        string path,
+        IReadOnlyDictionary<string, string>? headers,
+        int? maxItems,
+        CancellationToken cancellationToken)
     {
         var items = new List<T>();
         var next = Relative(path);
-        while (next is not null)
+        while (next is not null && (maxItems is null || items.Count < maxItems))
         {
-            var page = await GetAsync<CollectionPage<T>>(next.OriginalString, cancellationToken).ConfigureAwait(false);
+            var page = await GetAsync<CollectionPage<T>>(next.OriginalString, headers, cancellationToken).ConfigureAwait(false);
             items.AddRange(page.Value);
             next = page.NextLink is null ? null : SameEnvironment(page.NextLink);
+        }
+
+        if (maxItems is { } max && items.Count > max)
+        {
+            items.RemoveRange(max, items.Count - max);
         }
 
         return items;
@@ -95,6 +128,75 @@ public sealed class DataverseClient
         };
         request.Headers.IfMatch.Add(EntityTagHeaderValue.Any);
         using var response = await SendAsync(request, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Creates a record or metadata item without reading it back, and returns the ID Dataverse
+    /// reports in the <c>OData-EntityId</c> header.
+    /// </summary>
+    /// <param name="path">The entity set or metadata collection, relative to the Web API.</param>
+    /// <param name="record">The values to create, serialized as JSON.</param>
+    /// <param name="headers">Extra request headers, such as <c>MSCRM.SolutionUniqueName</c>, or <see langword="null"/> for none.</param>
+    /// <param name="cancellationToken">Cancels the request.</param>
+    /// <returns>The ID of the created item.</returns>
+    /// <exception cref="DataverseException">The request failed or the answer names no created item.</exception>
+    public async Task<Guid> CreateForIdAsync(string path, object record, IReadOnlyDictionary<string, string>? headers, CancellationToken cancellationToken)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, Relative(path))
+        {
+            Content = JsonContent.Create(record, options: JsonOptions),
+        };
+        AddHeaders(request, headers);
+        using var response = await SendAsync(request, cancellationToken).ConfigureAwait(false);
+        return response.Headers.TryGetValues("OData-EntityId", out var values) && TryReadId(values.FirstOrDefault(), out var id)
+            ? id
+            : throw new DataverseException(response.StatusCode, null, "Dataverse did not report the ID of the created item.");
+    }
+
+    /// <summary>Calls an unbound action and reads its response.</summary>
+    /// <typeparam name="T">The type to read the response body into.</typeparam>
+    /// <param name="action">The action name, such as <c>AddSolutionComponent</c>.</param>
+    /// <param name="parameters">The parameters of the action, serialized as JSON.</param>
+    /// <param name="cancellationToken">Cancels the request.</param>
+    /// <returns>The response of the action.</returns>
+    /// <exception cref="DataverseException">The request failed or the body is not the expected JSON.</exception>
+    public async Task<T> InvokeAsync<T>(string action, object parameters, CancellationToken cancellationToken)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, Relative(action))
+        {
+            Content = JsonContent.Create(parameters, options: JsonOptions),
+        };
+        using var response = await SendAsync(request, cancellationToken).ConfigureAwait(false);
+        return await ReadAsync<T>(response, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Deletes a record or metadata item.</summary>
+    /// <param name="path">The item, such as <c>EntityDefinitions(&lt;id&gt;)</c>, relative to the Web API.</param>
+    /// <param name="cancellationToken">Cancels the request.</param>
+    /// <returns>A task that completes when the item is deleted.</returns>
+    /// <exception cref="DataverseException">The request failed, for example because the item does not exist.</exception>
+    public async Task DeleteAsync(string path, CancellationToken cancellationToken)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Delete, Relative(path));
+        using var response = await SendAsync(request, cancellationToken).ConfigureAwait(false);
+    }
+
+    private static void AddHeaders(HttpRequestMessage request, IReadOnlyDictionary<string, string>? headers)
+    {
+        foreach (var (name, value) in headers ?? new Dictionary<string, string>())
+        {
+            request.Headers.TryAddWithoutValidation(name, value);
+        }
+    }
+
+    // the header holds the URL of the item, ending in its id in parentheses
+    private static bool TryReadId(string? entityId, out Guid id)
+    {
+        id = Guid.Empty;
+        var open = entityId?.LastIndexOf('(') ?? -1;
+        return open >= 0
+            && entityId!.EndsWith(')')
+            && Guid.TryParse(entityId.AsSpan(open + 1, entityId.Length - open - 2), out id);
     }
 
     private static Uri Relative(string path)
