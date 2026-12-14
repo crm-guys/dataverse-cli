@@ -51,6 +51,8 @@ internal static class CliApp
         {
             ProfileCommands.Create(globals, services),
             StatusCommand.Create(globals, services),
+            PublisherCommands.Create(globals, services),
+            SolutionCommands.Create(globals, services),
         };
         globals.AddTo(root);
         return root;

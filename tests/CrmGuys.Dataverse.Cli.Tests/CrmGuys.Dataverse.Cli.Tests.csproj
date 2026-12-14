@@ -13,6 +13,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Compile Include="../CrmGuys.Dataverse.Core.Tests/Support/FakeHttpHandler.cs" Link="Support/FakeHttpHandler.cs" />
+    <Compile Include="../CrmGuys.Dataverse.Core.Tests/Support/FakeTokenCredential.cs" Link="Support/FakeTokenCredential.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="../../src/CrmGuys.Dataverse.Cli/CrmGuys.Dataverse.Cli.csproj" />
   </ItemGroup>
 

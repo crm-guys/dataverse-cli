@@ -168,16 +168,13 @@ public sealed class ProfileCommandTests : IDisposable
         var affinity = new AffinityStore(_dv.Home);
         affinity.Set("dev", "contoso.crm4.dynamics.com", "ARRAffinity=a");
         affinity.Set("test", "contoso.crm4.dynamics.com", "ARRAffinity=b");
-        var account = Path.Combine(_dv.Home.Path, "accounts", "dev.json");
-        Directory.CreateDirectory(Path.GetDirectoryName(account)!);
-        await File.WriteAllTextAsync(account, "{}", TestContext.Current.CancellationToken);
 
         await _dv.RunOkAsync("profile", "delete", "Dev");
 
         var fresh = new AffinityStore(_dv.Home);
         Assert.Null(fresh.Get("dev", "contoso.crm4.dynamics.com"));
         Assert.Equal("ARRAffinity=b", fresh.Get("test", "contoso.crm4.dynamics.com"));
-        Assert.False(File.Exists(account));
+        Assert.Equal(["dev"], _dv.Credentials.Forgotten);
     }
 
     [Fact]

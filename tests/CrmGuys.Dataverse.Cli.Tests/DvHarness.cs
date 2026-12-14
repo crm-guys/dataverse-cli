@@ -1,12 +1,20 @@
 using System.CommandLine;
 using System.Text.Json;
+using Azure.Core;
+using CrmGuys.Dataverse.Cli.Credentials;
 using CrmGuys.Dataverse.Core;
+using CrmGuys.Dataverse.Core.Profiles;
+using CrmGuys.Dataverse.Core.Tests.Support;
+using CrmGuys.Dataverse.Core.WebApi;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace CrmGuys.Dataverse.Cli.Tests;
 
-/// <summary>Runs dv in-process against a temporary home and working directory.</summary>
-public sealed class DvHarness : IDisposable
+/// <summary>
+/// Runs dv in-process against a temporary home and working directory, with a fake credential and
+/// a fake HTTP handler, so no test signs in or reaches an environment.
+/// </summary>
+internal sealed class DvHarness : IDisposable
 {
     private readonly string _root;
 
@@ -23,12 +31,18 @@ public sealed class DvHarness : IDisposable
 
     public Dictionary<string, string> EnvironmentVariables { get; } = [];
 
-    public Action<IServiceCollection>? ConfigureServices { get; set; }
+    public FakeHttpHandler Http { get; } = new();
+
+    public FakeCredentialProvider Credentials { get; } = new();
 
     public async Task<DvResult> RunAsync(params string[] args)
     {
         var settings = new CliSettings(Home, WorkingDirectory, name => EnvironmentVariables.GetValueOrDefault(name));
-        await using var services = CliServices.Build(settings, ConfigureServices);
+        await using var services = CliServices.Build(settings, s =>
+        {
+            s.AddSingleton<ICredentialProvider>(Credentials);
+            s.AddHttpClient(DataverseClientFactory.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => Http);
+        });
         using var output = new StringWriter();
         using var error = new StringWriter();
         var exitCode = await CliApp.RunAsync(
@@ -55,7 +69,7 @@ public sealed class DvHarness : IDisposable
     }
 }
 
-public sealed record DvResult(int ExitCode, string Output, string Error)
+internal sealed record DvResult(int ExitCode, string Output, string Error)
 {
     /// <summary>Parses standard output as exactly one JSON document.</summary>
     public JsonElement Json()
@@ -63,4 +77,18 @@ public sealed record DvResult(int ExitCode, string Output, string Error)
         using var document = JsonDocument.Parse(Output);
         return document.RootElement.Clone();
     }
+}
+
+internal sealed class FakeCredentialProvider : ICredentialProvider
+{
+    public FakeTokenCredential Credential { get; } = new();
+
+    public Exception? Failure { get; set; }
+
+    public List<string> Forgotten { get; } = [];
+
+    public Task<TokenCredential> GetCredentialAsync(Profile profile, Action<string> notice, CancellationToken cancellationToken) =>
+        Failure is null ? Task.FromResult<TokenCredential>(Credential) : Task.FromException<TokenCredential>(Failure);
+
+    public void Forget(string profileName) => Forgotten.Add(profileName);
 }

@@ -1,0 +1,196 @@
+using System.Net;
+using System.Text.Json;
+using CrmGuys.Dataverse.Core.Profiles;
+
+namespace CrmGuys.Dataverse.Cli.Tests;
+
+public sealed class SolutionCommandTests : IDisposable
+{
+    private const string PublisherJson =
+        """{ "publisherid": "11111111-1111-1111-1111-111111111111", "uniquename": "contoso", "friendlyname": "Contoso", "customizationprefix": "cts", "customizationoptionvalueprefix": 12345, "description": null }""";
+
+    private readonly DvHarness _dv = new();
+
+    public SolutionCommandTests()
+    {
+        _dv.RunOkAsync("profile", "create", "dev", "-e", "https://contoso.crm4.dynamics.com").GetAwaiter().GetResult();
+    }
+
+    public void Dispose() => _dv.Dispose();
+
+    private static string SolutionJson(string uniqueName = "contoso_core", string version = "1.2.3.4", bool managed = false) =>
+        $$"""
+        {
+          "solutionid": "22222222-2222-2222-2222-222222222222", "uniquename": "{{uniqueName}}", "friendlyname": "Contoso Core",
+          "version": "{{version}}", "ismanaged": {{(managed ? "true" : "false")}}, "description": null, "publisherid": {{PublisherJson}}
+        }
+        """;
+
+    private static string Page(params string[] items) => $$"""{ "value": [ {{string.Join(", ", items)}} ] }""";
+
+    [Fact]
+    public async Task List_writes_solutions_with_their_publisher()
+    {
+        _dv.Http.Respond(HttpStatusCode.OK, Page(SolutionJson()));
+
+        var json = (await _dv.RunOkAsync("solution", "list", "--json")).Json();
+
+        var solution = Assert.Single(json.GetProperty("solutions").EnumerateArray());
+        Assert.Equal("contoso_core", solution.GetProperty("uniqueName").GetString());
+        Assert.Equal("1.2.3.4", solution.GetProperty("version").GetString());
+        Assert.False(solution.GetProperty("isManaged").GetBoolean());
+        Assert.Equal("cts", solution.GetProperty("publisher").GetProperty("prefix").GetString());
+        Assert.Contains("ismanaged eq false", Uri.UnescapeDataString(_dv.Http.Requests[0].Uri.Query), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task List_include_managed_drops_the_managed_filter()
+    {
+        _dv.Http.Respond(HttpStatusCode.OK, Page());
+
+        await _dv.RunOkAsync("solution", "list", "--include-managed");
+
+        Assert.DoesNotContain("ismanaged eq", Uri.UnescapeDataString(_dv.Http.Requests[0].Uri.Query), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Select_stores_the_solution_and_its_publisher_in_the_profile()
+    {
+        _dv.Http.Respond(HttpStatusCode.OK, Page(SolutionJson()));
+
+        var json = (await _dv.RunOkAsync("solution", "select", "contoso_core", "--json")).Json();
+
+        var profile = new ProfileStore(_dv.Home).Get("dev");
+        Assert.Equal(new ProfileSolution("contoso_core", Guid.Parse("22222222-2222-2222-2222-222222222222")), profile.Solution);
+        Assert.Equal(new ProfilePublisher("contoso", Guid.Parse("11111111-1111-1111-1111-111111111111"), "cts"), profile.Publisher);
+        Assert.Equal("contoso_core", json.GetProperty("profile").GetProperty("solution").GetProperty("uniqueName").GetString());
+    }
+
+    [Fact]
+    public async Task Select_refuses_a_managed_solution()
+    {
+        _dv.Http.Respond(HttpStatusCode.OK, Page(SolutionJson(managed: true)));
+
+        var result = await _dv.RunAsync("solution", "select", "contoso_core");
+
+        Assert.Equal(2, result.ExitCode);
+        Assert.Null(new ProfileStore(_dv.Home).Get("dev").Solution);
+    }
+
+    [Fact]
+    public async Task Select_of_an_unknown_solution_fails_and_leaves_the_profile_alone()
+    {
+        _dv.Http.Respond(HttpStatusCode.OK, Page());
+
+        var result = await _dv.RunAsync("solution", "select", "missing", "--json");
+
+        Assert.Equal(1, result.ExitCode);
+        Assert.Equal("dataverse", result.Json().GetProperty("error").GetProperty("kind").GetString());
+        Assert.Null(new ProfileStore(_dv.Home).Get("dev").Solution);
+    }
+
+    [Fact]
+    public async Task Create_uses_the_profile_publisher()
+    {
+        await SelectCoreAsync();
+        _dv.Http.Respond(HttpStatusCode.OK, Page(PublisherJson)).Respond(HttpStatusCode.Created, SolutionJson("contoso_web", "2.0.0.0"));
+
+        var json = (await _dv.RunOkAsync(
+            "solution", "create", "--unique-name", "contoso_web", "--display-name", "Contoso Web", "--version", "2.0", "--json")).Json();
+
+        Assert.Equal("contoso_web", json.GetProperty("solution").GetProperty("uniqueName").GetString());
+        Assert.Contains("uniquename eq 'contoso'", Uri.UnescapeDataString(_dv.Http.Requests[1].Uri.Query), StringComparison.Ordinal);
+        using var body = JsonDocument.Parse(_dv.Http.Requests[2].Body!);
+        Assert.Equal("2.0.0.0", body.RootElement.GetProperty("version").GetString());
+        Assert.Equal("/publishers(11111111-1111-1111-1111-111111111111)", body.RootElement.GetProperty("publisherid@odata.bind").GetString());
+    }
+
+    [Fact]
+    public async Task Create_without_any_publisher_is_a_usage_error()
+    {
+        var result = await _dv.RunAsync("solution", "create", "--unique-name", "contoso_web", "--display-name", "Contoso Web");
+
+        Assert.Equal(2, result.ExitCode);
+        Assert.Contains("--publisher", result.Error, StringComparison.Ordinal);
+        Assert.Empty(_dv.Http.Requests);
+    }
+
+    [Fact]
+    public async Task Create_with_an_unknown_publisher_fails()
+    {
+        _dv.Http.Respond(HttpStatusCode.OK, Page());
+
+        var result = await _dv.RunAsync("solution", "create", "--unique-name", "contoso_web", "--display-name", "Web", "--publisher", "nobody");
+
+        Assert.Equal(1, result.ExitCode);
+        Assert.Contains("Publisher 'nobody' does not exist", result.Error, StringComparison.Ordinal);
+        Assert.Single(_dv.Http.Requests);
+    }
+
+    [Fact]
+    public async Task Version_get_uses_the_profile_solution_unless_one_is_given()
+    {
+        await SelectCoreAsync();
+        _dv.Http.Respond(HttpStatusCode.OK, Page(SolutionJson())).Respond(HttpStatusCode.OK, Page(SolutionJson("other", "3.0.0.0")));
+
+        var fromProfile = (await _dv.RunOkAsync("solution", "version", "get", "--json")).Json();
+        var text = (await _dv.RunOkAsync("solution", "version", "get", "--solution", "other")).Output;
+
+        Assert.Equal("1.2.3.4", fromProfile.GetProperty("version").GetString());
+        Assert.Contains("uniquename eq 'contoso_core'", Uri.UnescapeDataString(_dv.Http.Requests[1].Uri.Query), StringComparison.Ordinal);
+        Assert.Contains("uniquename eq 'other'", Uri.UnescapeDataString(_dv.Http.Requests[2].Uri.Query), StringComparison.Ordinal);
+        Assert.Equal("3.0.0.0", text.Trim());
+    }
+
+    [Fact]
+    public async Task Version_commands_without_any_solution_are_usage_errors()
+    {
+        var result = await _dv.RunAsync("solution", "version", "get");
+
+        Assert.Equal(2, result.ExitCode);
+        Assert.Contains("dv solution select", result.Error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Version_set_patches_the_new_version()
+    {
+        _dv.Http.Respond(HttpStatusCode.OK, Page(SolutionJson())).Respond(HttpStatusCode.NoContent);
+
+        var json = (await _dv.RunOkAsync("solution", "version", "set", "2.1", "--solution", "contoso_core", "--json")).Json();
+
+        Assert.Equal("contoso_core", json.GetProperty("uniqueName").GetString());
+        Assert.Equal("1.2.3.4", json.GetProperty("previousVersion").GetString());
+        Assert.Equal("2.1.0.0", json.GetProperty("version").GetString());
+        Assert.Equal("""{"version":"2.1.0.0"}""", _dv.Http.Requests[1].Body);
+    }
+
+    [Theory]
+    [InlineData("set", "1.x")]
+    [InlineData("set", "1")]
+    [InlineData("increment", "patch")]
+    public async Task Invalid_version_arguments_are_usage_errors_and_nothing_is_sent(string command, string value)
+    {
+        var result = await _dv.RunAsync("solution", "version", command, value, "--solution", "contoso_core", "--json");
+
+        Assert.Equal(2, result.ExitCode);
+        Assert.Equal("usage", result.Json().GetProperty("error").GetProperty("kind").GetString());
+        Assert.Empty(_dv.Http.Requests);
+    }
+
+    [Fact]
+    public async Task Version_increment_increments_the_given_part()
+    {
+        _dv.Http.Respond(HttpStatusCode.OK, Page(SolutionJson())).Respond(HttpStatusCode.NoContent);
+
+        var output = (await _dv.RunOkAsync("solution", "version", "increment", "Build", "--solution", "contoso_core")).Output;
+
+        Assert.Contains("1.2.3.4 -> 1.2.4.0", output, StringComparison.Ordinal);
+        Assert.Equal("""{"version":"1.2.4.0"}""", _dv.Http.Requests[1].Body);
+    }
+
+    private async Task SelectCoreAsync()
+    {
+        _dv.Http.Respond(HttpStatusCode.OK, Page(SolutionJson()));
+        await _dv.RunOkAsync("solution", "select", "contoso_core");
+    }
+}
