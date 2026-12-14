@@ -107,7 +107,7 @@ public sealed class TableService
             return new SchemaChange<Table>(existing, Created: false, added, context.Solution.UniqueName);
         }
 
-        var id = await _client.CreateForIdAsync("EntityDefinitions", payload, context.SolutionHeader(), cancellationToken).ConfigureAwait(false);
+        var id = await _client.CreateForIdAsync("EntityDefinitions", payload, context.SolutionHeader(), longRunning: true, cancellationToken).ConfigureAwait(false);
         var created = await _client.GetAsync<TableRecord>($"EntityDefinitions({id})?$select={Columns}", cancellationToken).ConfigureAwait(false);
         return new SchemaChange<Table>(created.ToTable(), Created: true, AddedToSolution: false, context.Solution.UniqueName);
     }
@@ -131,7 +131,7 @@ public sealed class TableService
             throw new InputException($"Table '{table.LogicalName}' is not a custom table; dv deletes only custom tables.");
         }
 
-        await _client.DeleteAsync($"EntityDefinitions({table.MetadataId})", cancellationToken).ConfigureAwait(false);
+        await _client.DeleteAsync($"EntityDefinitions({table.MetadataId})", longRunning: true, cancellationToken).ConfigureAwait(false);
         return table;
     }
 

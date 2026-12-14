@@ -6,7 +6,7 @@ namespace CrmGuys.Dataverse.Core.Tests.Support;
 /// <summary>Answers requests from a queue of scripted responses and records every request it gets.</summary>
 public sealed class FakeHttpHandler : HttpMessageHandler
 {
-    private readonly Queue<Func<HttpRequestMessage, HttpResponseMessage>> _responses = new();
+    private readonly Queue<(TimeSpan Delay, Func<HttpRequestMessage, HttpResponseMessage> Respond)> _responses = new();
     private readonly List<RecordedRequest> _requests = [];
     private readonly Lock _lock = new();
 
@@ -24,9 +24,13 @@ public sealed class FakeHttpHandler : HttpMessageHandler
         }
     }
 
-    public FakeHttpHandler Respond(HttpStatusCode status, string? json = null, Action<HttpResponseMessage>? configure = null)
+    public FakeHttpHandler Respond(HttpStatusCode status, string? json = null, Action<HttpResponseMessage>? configure = null) =>
+        RespondAfter(TimeSpan.Zero, status, json, configure);
+
+    /// <summary>Answers after a delay on <see cref="Clock"/>, unless the request is cancelled first.</summary>
+    public FakeHttpHandler RespondAfter(TimeSpan delay, HttpStatusCode status, string? json = null, Action<HttpResponseMessage>? configure = null)
     {
-        _responses.Enqueue(_ =>
+        _responses.Enqueue((delay, _ =>
         {
             var response = new HttpResponseMessage(status);
             if (json is not null)
@@ -36,13 +40,13 @@ public sealed class FakeHttpHandler : HttpMessageHandler
 
             configure?.Invoke(response);
             return response;
-        });
+        }));
         return this;
     }
 
     public FakeHttpHandler Fail(Exception exception)
     {
-        _responses.Enqueue(_ => throw exception);
+        _responses.Enqueue((TimeSpan.Zero, _ => throw exception));
         return this;
     }
 
@@ -52,16 +56,21 @@ public sealed class FakeHttpHandler : HttpMessageHandler
         var headers = request.Headers
             .Concat(request.Content?.Headers.AsEnumerable() ?? [])
             .ToDictionary(h => h.Key, h => string.Join(", ", h.Value), StringComparer.OrdinalIgnoreCase);
-        Func<HttpRequestMessage, HttpResponseMessage> respond;
+        (TimeSpan Delay, Func<HttpRequestMessage, HttpResponseMessage> Respond) next;
         lock (_lock)
         {
             _requests.Add(new RecordedRequest(request.Method, request.RequestUri!, headers, body, Clock.GetUtcNow()));
-            respond = _responses.Count > 0
+            next = _responses.Count > 0
                 ? _responses.Dequeue()
                 : throw new InvalidOperationException($"Unexpected request: {request.Method} {request.RequestUri}");
         }
 
-        var response = respond(request);
+        if (next.Delay > TimeSpan.Zero)
+        {
+            await Task.Delay(next.Delay, Clock, cancellationToken);
+        }
+
+        var response = next.Respond(request);
         response.RequestMessage = request;
         return response;
     }

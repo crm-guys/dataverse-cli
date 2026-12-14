@@ -87,7 +87,7 @@ public sealed class ChoiceService
             return new SchemaChange<Choice>(existing, Created: false, added, context.Solution.UniqueName);
         }
 
-        var id = await _client.CreateForIdAsync("GlobalOptionSetDefinitions", payload, context.SolutionHeader(), cancellationToken).ConfigureAwait(false);
+        var id = await _client.CreateForIdAsync("GlobalOptionSetDefinitions", payload, context.SolutionHeader(), longRunning: true, cancellationToken).ConfigureAwait(false);
         var created = await _client.GetAsync<OptionSetRecord>($"GlobalOptionSetDefinitions({id})", cancellationToken).ConfigureAwait(false);
         return new SchemaChange<Choice>(created.ToChoice(), Created: true, AddedToSolution: false, context.Solution.UniqueName);
     }

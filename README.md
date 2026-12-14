@@ -160,7 +160,7 @@ The default language is the first of these that names one: the command's `--lang
 
 ### Tables, columns and choices
 
-These commands add components to an unmanaged solution: `--solution <unique-name>`, or the profile's solution. A run without a profile must pass `--solution`. Schema names must be lower case and start with the prefix of the solution's publisher, such as `cts_`. New tables, columns and choices can be used right away; none of these commands publishes customizations, because they change no existing form, view or label.
+These commands add components to an unmanaged solution: `--solution <unique-name>`, or the profile's solution. A run without a profile must pass `--solution`. Schema names must be lower case and start with the prefix of the solution's publisher, such as `cts_`. New tables, columns and choices can be used right away; none of these commands publishes customizations, because they change no existing form, view or label. Creating or deleting a table can take a few minutes; `dv` waits up to 10 minutes for such a change, where other requests time out after 2 minutes.
 
 A create command whose table, column or choice exists already leaves it unchanged and succeeds; it only adds it to the solution if it is not in it. The result says which happened (`created`, `addedToSolution`). A name that exists as a different kind of component, such as a text column where a lookup was asked for, fails with the error kind `conflict`.
 

@@ -133,7 +133,7 @@ public sealed class RecordService
     {
         RequireObject(values);
         var target = await _tables.GetAsync(table, cancellationToken).ConfigureAwait(false);
-        return await _client.CreateForIdAsync(target.EntitySetName, values, null, cancellationToken).ConfigureAwait(false);
+        return await _client.CreateForIdAsync(target.EntitySetName, values, null, longRunning: false, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>Changes columns of an existing record; never creates one.</summary>

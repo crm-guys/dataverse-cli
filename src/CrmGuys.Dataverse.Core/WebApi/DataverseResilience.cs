@@ -1,6 +1,7 @@
 using System.Net;
 using Microsoft.Extensions.Http.Resilience;
 using Polly;
+using Polly.Timeout;
 
 namespace CrmGuys.Dataverse.Core.WebApi;
 
@@ -29,7 +30,13 @@ internal static class DataverseResilience
             ShouldRetryAfterHeader = true,
             ShouldHandle = args => ValueTask.FromResult(ShouldRetry(args.Outcome, args.Context.GetRequestMessage()?.Method)),
         });
-        builder.AddTimeout(options.AttemptTimeout);
+        builder.AddTimeout(new TimeoutStrategyOptions
+        {
+            TimeoutGenerator = args => ValueTask.FromResult(
+                args.Context.GetRequestMessage()?.Options.TryGetValue(DataverseRequest.LongRunning, out var longRunning) == true && longRunning
+                    ? options.LongRunningAttemptTimeout
+                    : options.AttemptTimeout),
+        });
     }
 
     /// <summary>Decides whether an attempt is retried.</summary>

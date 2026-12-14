@@ -6,6 +6,12 @@ internal static class DataverseRequest
     /// <summary>The request option that holds the connection the request belongs to.</summary>
     internal static readonly HttpRequestOptionsKey<DataverseConnection> Connection = new("CrmGuys.Dataverse.Connection");
 
+    /// <summary>
+    /// The request option that marks a request as long-running, such as creating a table, so that
+    /// each attempt may take <see cref="DataverseClientOptions.LongRunningAttemptTimeout"/>.
+    /// </summary>
+    internal static readonly HttpRequestOptionsKey<bool> LongRunning = new("CrmGuys.Dataverse.LongRunning");
+
     /// <summary>Gets the connection of a request.</summary>
     /// <param name="request">The request.</param>
     /// <returns>The connection.</returns>

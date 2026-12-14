@@ -92,7 +92,7 @@ public sealed class ColumnService
             ? null
             : (await new ChoiceService(_client).GetAsync(globalChoice, cancellationToken).ConfigureAwait(false)).MetadataId;
         var payload = ColumnPayloads.Attribute(column, context, globalChoiceId);
-        return await _client.CreateForIdAsync($"EntityDefinitions({owner.MetadataId})/Attributes", payload, context.SolutionHeader(), cancellationToken)
+        return await _client.CreateForIdAsync($"EntityDefinitions({owner.MetadataId})/Attributes", payload, context.SolutionHeader(), longRunning: true, cancellationToken)
             .ConfigureAwait(false);
     }
 
@@ -100,7 +100,7 @@ public sealed class ColumnService
     {
         var target = await _tables.GetAsync(column.TargetTable, cancellationToken).ConfigureAwait(false);
         var payload = ColumnPayloads.LookupRelationship(column with { TargetTable = target.LogicalName }, owner.LogicalName, target.PrimaryIdAttribute, context);
-        await _client.CreateForIdAsync("RelationshipDefinitions", payload, context.SolutionHeader(), cancellationToken).ConfigureAwait(false);
+        await _client.CreateForIdAsync("RelationshipDefinitions", payload, context.SolutionHeader(), longRunning: true, cancellationToken).ConfigureAwait(false);
         var created = await FindAttributeAsync(owner, column.SchemaName, cancellationToken).ConfigureAwait(false)
             ?? throw new DataverseException($"Dataverse created the relationship of lookup '{column.SchemaName}', but the column cannot be read.");
         return created.MetadataId;
@@ -122,7 +122,7 @@ public sealed class ColumnService
         }
 
         var parameters = ColumnPayloads.MultiTableLookup(column, owner.LogicalName, targets, context);
-        var result = await _client.InvokeAsync<LookupActionResult>(action, parameters, cancellationToken).ConfigureAwait(false);
+        var result = await _client.InvokeAsync<LookupActionResult>(action, parameters, longRunning: true, cancellationToken).ConfigureAwait(false);
         return result.AttributeId;
     }
 

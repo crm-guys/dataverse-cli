@@ -61,7 +61,7 @@ internal static class SolutionComponents
             ["AddRequiredComponents"] = false,
             ["DoNotIncludeSubcomponents"] = true,
         };
-        await client.InvokeAsync<System.Text.Json.JsonElement>("AddSolutionComponent", parameters, cancellationToken).ConfigureAwait(false);
+        await client.InvokeAsync<System.Text.Json.JsonElement>("AddSolutionComponent", parameters, longRunning: false, cancellationToken).ConfigureAwait(false);
         return true;
     }
 

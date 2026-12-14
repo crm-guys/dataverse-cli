@@ -170,7 +170,7 @@ public sealed class DataverseClientTests : IDisposable
         var client = _api.CreateClient();
 
         var created = await client.CreateForIdAsync(
-            "EntityDefinitions", new { SchemaName = "cts_project" }, new Dictionary<string, string> { ["MSCRM.SolutionUniqueName"] = "contoso_core" }, Ct);
+            "EntityDefinitions", new { SchemaName = "cts_project" }, new Dictionary<string, string> { ["MSCRM.SolutionUniqueName"] = "contoso_core" }, longRunning: true, Ct);
 
         var request = Assert.Single(_api.Handler.Requests);
         Assert.Equal(id, created);
@@ -186,7 +186,7 @@ public sealed class DataverseClientTests : IDisposable
         _api.Handler.Respond(HttpStatusCode.NoContent);
         var client = _api.CreateClient();
 
-        await Assert.ThrowsAsync<DataverseException>(() => client.CreateForIdAsync("accounts", new { name = "x" }, null, Ct));
+        await Assert.ThrowsAsync<DataverseException>(() => client.CreateForIdAsync("accounts", new { name = "x" }, null, longRunning: false, Ct));
     }
 
     [Fact]
@@ -195,7 +195,7 @@ public sealed class DataverseClientTests : IDisposable
         _api.Handler.Respond(HttpStatusCode.OK, """{ "id": "x" }""");
         var client = _api.CreateClient();
 
-        var result = await client.InvokeAsync<JsonElement>("AddSolutionComponent", new Dictionary<string, object?> { ["ComponentType"] = 1 }, Ct);
+        var result = await client.InvokeAsync<JsonElement>("AddSolutionComponent", new Dictionary<string, object?> { ["ComponentType"] = 1 }, longRunning: false, Ct);
 
         var request = Assert.Single(_api.Handler.Requests);
         Assert.Equal("x", result.GetProperty("id").GetString());
@@ -209,7 +209,7 @@ public sealed class DataverseClientTests : IDisposable
         _api.Handler.Respond(HttpStatusCode.NoContent);
         var client = _api.CreateClient();
 
-        await client.DeleteAsync("EntityDefinitions(11111111-1111-1111-1111-111111111111)", Ct);
+        await client.DeleteAsync("EntityDefinitions(11111111-1111-1111-1111-111111111111)", longRunning: true, Ct);
 
         var request = Assert.Single(_api.Handler.Requests);
         Assert.Equal(HttpMethod.Delete, request.Method);

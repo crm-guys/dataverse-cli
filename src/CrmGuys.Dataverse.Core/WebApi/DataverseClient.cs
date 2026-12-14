@@ -137,16 +137,23 @@ public sealed class DataverseClient
     /// <param name="path">The entity set or metadata collection, relative to the Web API.</param>
     /// <param name="record">The values to create, serialized as JSON.</param>
     /// <param name="headers">Extra request headers, such as <c>MSCRM.SolutionUniqueName</c>, or <see langword="null"/> for none.</param>
+    /// <param name="longRunning">Whether the request may take <see cref="DataverseClientOptions.LongRunningAttemptTimeout"/>, as metadata changes do.</param>
     /// <param name="cancellationToken">Cancels the request.</param>
     /// <returns>The ID of the created item.</returns>
     /// <exception cref="DataverseException">The request failed or the answer names no created item.</exception>
-    public async Task<Guid> CreateForIdAsync(string path, object record, IReadOnlyDictionary<string, string>? headers, CancellationToken cancellationToken)
+    public async Task<Guid> CreateForIdAsync(
+        string path,
+        object record,
+        IReadOnlyDictionary<string, string>? headers,
+        bool longRunning,
+        CancellationToken cancellationToken)
     {
         using var request = new HttpRequestMessage(HttpMethod.Post, Relative(path))
         {
             Content = JsonContent.Create(record, options: JsonOptions),
         };
         AddHeaders(request, headers);
+        request.Options.Set(DataverseRequest.LongRunning, longRunning);
         using var response = await SendAsync(request, cancellationToken).ConfigureAwait(false);
         return response.Headers.TryGetValues("OData-EntityId", out var values) && TryReadId(values.FirstOrDefault(), out var id)
             ? id
@@ -157,27 +164,31 @@ public sealed class DataverseClient
     /// <typeparam name="T">The type to read the response body into.</typeparam>
     /// <param name="action">The action name, such as <c>AddSolutionComponent</c>.</param>
     /// <param name="parameters">The parameters of the action, serialized as JSON.</param>
+    /// <param name="longRunning">Whether the request may take <see cref="DataverseClientOptions.LongRunningAttemptTimeout"/>, as metadata changes do.</param>
     /// <param name="cancellationToken">Cancels the request.</param>
     /// <returns>The response of the action.</returns>
     /// <exception cref="DataverseException">The request failed or the body is not the expected JSON.</exception>
-    public async Task<T> InvokeAsync<T>(string action, object parameters, CancellationToken cancellationToken)
+    public async Task<T> InvokeAsync<T>(string action, object parameters, bool longRunning, CancellationToken cancellationToken)
     {
         using var request = new HttpRequestMessage(HttpMethod.Post, Relative(action))
         {
             Content = JsonContent.Create(parameters, options: JsonOptions),
         };
+        request.Options.Set(DataverseRequest.LongRunning, longRunning);
         using var response = await SendAsync(request, cancellationToken).ConfigureAwait(false);
         return await ReadAsync<T>(response, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>Deletes a record or metadata item.</summary>
     /// <param name="path">The item, such as <c>EntityDefinitions(&lt;id&gt;)</c>, relative to the Web API.</param>
+    /// <param name="longRunning">Whether the request may take <see cref="DataverseClientOptions.LongRunningAttemptTimeout"/>, as metadata changes do.</param>
     /// <param name="cancellationToken">Cancels the request.</param>
     /// <returns>A task that completes when the item is deleted.</returns>
     /// <exception cref="DataverseException">The request failed, for example because the item does not exist.</exception>
-    public async Task DeleteAsync(string path, CancellationToken cancellationToken)
+    public async Task DeleteAsync(string path, bool longRunning, CancellationToken cancellationToken)
     {
         using var request = new HttpRequestMessage(HttpMethod.Delete, Relative(path));
+        request.Options.Set(DataverseRequest.LongRunning, longRunning);
         using var response = await SendAsync(request, cancellationToken).ConfigureAwait(false);
     }
 
