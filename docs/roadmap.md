@@ -24,12 +24,12 @@ Ported code is reviewed and reworked as described below, never copied as is: nei
 - `dv` packs and runs as a .NET tool (`CrmGuys.Dataverse.Cli`) targeting .NET 10.
 - CI on Linux and Windows; tag-triggered release to nuget.org with trusted publishing.
 
-## Phase 1: foundation
+## Phase 1: foundation (done)
 
 Ported from the schema prototype:
 
 - **Profiles:** named profiles holding environment URL, solution and publisher; a profile file in a folder that selects the profile for everything run below it; `dv profile list|create|use|delete` and `dv status`.
-- **Web API client:** typed errors carrying Dataverse's error code and message; retry with backoff on 429 and 503 that honours `Retry-After`. Built on `Microsoft.Extensions.Http.Resilience`.
+- **Web API client:** typed errors carrying Dataverse's error code and message; retry with backoff that honours `Retry-After`: on 429 for every request, on server errors, timeouts and network failures only for requests that are safe to repeat (GET, PUT, DELETE). Built on `Microsoft.Extensions.Http.Resilience`.
 - **Global options:** `--profile` and `--json`.
 - **Publishers and solutions:** `dv publisher list|create`, `dv solution list|create|select`, `dv solution version get|set|increment`.
 
@@ -37,7 +37,7 @@ Changes while porting:
 
 - Move from `System.CommandLine` 2.0 beta 4 to the current release; the API changed substantially.
 - Drop the separate contracts assembly. Interfaces live next to their implementations in `Core`.
-- Replace the hand-rolled token cache and interactive-only login with the authentication layer of phase 2.
+- Drop the hand-rolled token cache. Until phase 2, sign-in is interactive only, with the client ID of the Dataverse SDK sample and Azure.Identity's encrypted token cache; phase 2 replaces it with its authentication layer.
 - Unit tests for every ported service, against a fake `HttpMessageHandler`.
 
 Also taken from the deployment prototype's HTTP gateway:
