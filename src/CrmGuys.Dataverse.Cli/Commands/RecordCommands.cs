@@ -60,6 +60,7 @@ internal static class RecordCommands
                 throw new InputException("--select, --filter, --orderby, --expand and --top apply to OData queries; put them into the FetchXML query instead.");
             }
 
+            var columns = (result.GetValue(select) ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
             var client = context.Connect(context.RequireTarget());
             var service = new RecordService(client);
             var records = fetch is not null
@@ -67,7 +68,7 @@ internal static class RecordCommands
                 : await service.QueryAsync(
                     new RecordQuery(tableName!)
                     {
-                        Select = [.. (result.GetValue(select) ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)],
+                        Select = columns,
                         Filter = result.GetValue(filter),
                         OrderBy = result.GetValue(orderBy),
                         Expand = result.GetValue(expand),
@@ -78,7 +79,7 @@ internal static class RecordCommands
 
             context.WriteResult(
                 new { table = records.Table, count = records.Records.Count, records = records.Records },
-                output => WriteRecords(output, records.Records));
+                output => WriteRecords(output, records.Records, columns));
         });
         return command;
     }
@@ -176,7 +177,7 @@ internal static class RecordCommands
         }
     }
 
-    private static void WriteRecords(TextWriter output, IReadOnlyList<JsonElement> records)
+    private static void WriteRecords(TextWriter output, IReadOnlyList<JsonElement> records, IReadOnlyList<string> selected)
     {
         if (records.Count == 0)
         {
@@ -184,8 +185,9 @@ internal static class RecordCommands
             return;
         }
 
-        var columns = records
-            .SelectMany(r => r.EnumerateObject().Select(p => p.Name))
+        // selected columns first, in the order given, then whatever else Dataverse returned, such as the primary key
+        var columns = selected
+            .Concat(records.SelectMany(r => r.EnumerateObject().Select(p => p.Name)))
             .Where(name => !name.Contains('@', StringComparison.Ordinal))
             .Distinct(StringComparer.Ordinal)
             .ToList();

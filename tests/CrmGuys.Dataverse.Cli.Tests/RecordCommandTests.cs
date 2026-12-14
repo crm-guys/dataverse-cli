@@ -31,6 +31,18 @@ public sealed class RecordCommandTests : IDisposable
     }
 
     [Fact]
+    public async Task The_text_output_shows_selected_columns_in_the_order_given()
+    {
+        _dv.Http
+            .Respond(HttpStatusCode.OK, Page(Table("account", custom: false)))
+            .Respond(HttpStatusCode.OK, """{ "value": [ { "accountid": "a", "revenue": 1, "name": "Contoso" } ] }""");
+
+        var output = (await _dv.RunOkAsync("record", "query", "--table", "account", "--select", "name,revenue")).Output;
+
+        Assert.StartsWith("NAME     REVENUE  ACCOUNTID", output, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Query_writes_a_table_for_people_with_formatted_values()
     {
         _dv.Http
