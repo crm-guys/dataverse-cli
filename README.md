@@ -2,7 +2,7 @@
 
 `dv` is a command-line tool for Microsoft Dataverse. It deploys plugins and web resources, and works with solutions and data, from a developer workstation or a CI/CD pipeline.
 
-> **Status:** early development. No release has been published yet. Profiles, sign-in, publishers and solutions work; deployment of web resources and plugins is still to come. See the [roadmap](docs/roadmap.md) for what is planned.
+> **Status:** early development. No release has been published yet. Profiles, sign-in, publishers, solutions, tables, columns, choices and records work; deployment of web resources and plugins is still to come. See the [roadmap](docs/roadmap.md) for what is planned.
 
 ## Install
 
@@ -31,6 +31,19 @@ dv --help
 
 ## Usage
 
+### Setup
+
+`dv init` sets up a profile in one go: environment, sign-in, publisher and solution. On a terminal it asks for whatever the options leave out; in a script, give every value as an option:
+
+```powershell
+dv init                                  # asks for everything
+dv init dev --environment https://contoso.crm4.dynamics.com --client-id sdk-sample `
+  --publisher contoso --publisher-display-name "Contoso" --publisher-prefix cts `
+  --solution contoso_core --solution-display-name "Contoso Core" --local
+```
+
+An existing solution brings its publisher, so `--solution contoso_core` alone is enough when the solution exists. A publisher or solution that does not exist is created from `--publisher-display-name` and `--publisher-prefix`, or `--solution-display-name`. Running `dv init` again with the same values changes nothing. It also takes `--language` and the sign-in options of `dv auth login` (`--client-id`, `--tenant`, `--mode`, `--allow-unencrypted-token-cache`); a profile that is signed in already is not signed in again unless one of them is given. `--default` makes the profile the default, `--local` writes a `.dvprofile` file for the current folder.
+
 ### Profiles
 
 A profile names an environment and, optionally, the publisher and solution that later commands use by default. Profiles never contain secrets or tokens.
@@ -41,7 +54,8 @@ dv profile list
 dv profile use dev --global     # make it the default profile
 dv profile use dev --local      # select it for this folder and everything below
 dv profile delete dev           # deletes its token cache too
-dv status                       # the profile in use, where it was selected, its environment, publisher and solution
+dv profile set --language 1031  # write labels without a language code in German; 'base' for the environment's base language
+dv status                       # the profile in use, where it was selected, its environment, publisher, solution and language
 ```
 
 The first profile you create becomes the default; pass `--default` to make a later one the default. `dv profile use --local` writes a `.dvprofile` file containing the profile name. Commit it to a repository to select the right profile for everyone working in it.
@@ -107,6 +121,8 @@ A pipeline needs no profile. These environment variables configure a run complet
 | `DV_CLIENT_ID` | The client ID of your app registration |
 | `DV_CLIENT_SECRET` | Its client secret |
 
+Commands that create tables, columns or choices need `--solution` in such a run, because there is no profile to take the solution from.
+
 `DV_ENVIRONMENT_URL` switches the run to these variables. It wins over a `.dvprofile` file and the default profile, so a `.dvprofile` committed for developers does not get in the pipeline's way. Selecting a profile with `--profile` or `DV_PROFILE` as well is an error. When a variable is missing or invalid, every command fails with exit code 2 and names it. Check the configuration with `dv auth status`, which gets a token without changing anything.
 
 ### Publishers and solutions
@@ -132,6 +148,68 @@ dv solution version increment build    # major, minor, build or revision; later 
 
 The version commands work on the profile's solution; pass `--solution <unique-name>` for another one.
 
+### Labels and languages
+
+Every option that takes a label (`--display-name`, `--plural-name`, `--description`, `--true-label`, `--false-label`, `--option`) takes all its languages in one value: the text in the default language first, then translations after `|` as `<lcid>=<text>`. A backslash escapes `|` and itself.
+
+```powershell
+dv table create --schema-name cts_project --display-name "Project|1031=Projekt|1036=Projet" ...
+```
+
+The default language is the first of these that names one: the command's `--language <lcid>` option, the profile's language (`dv profile create --language` or `dv profile set --language`), and the environment's base language. Every language must be provisioned in the environment, and every label needs a text in the base language, which Dataverse requires; `dv` checks both before it changes anything.
+
+### Tables, columns and choices
+
+These commands add components to an unmanaged solution: `--solution <unique-name>`, or the profile's solution. A run without a profile must pass `--solution`. Schema names must be lower case and start with the prefix of the solution's publisher, such as `cts_`. New tables, columns and choices can be used right away; none of these commands publishes customizations, because they change no existing form, view or label.
+
+A create command whose table, column or choice exists already leaves it unchanged and succeeds; it only adds it to the solution if it is not in it. The result says which happened (`created`, `addedToSolution`). A name that exists as a different kind of component, such as a text column where a lookup was asked for, fails with the error kind `conflict`.
+
+```powershell
+dv table create --schema-name cts_project --display-name "Project" --plural-name "Projects" `
+  --primary-column-display-name "Name"    # also --description, --ownership user|organization, --has-notes, --has-activities
+dv table metadata cts_project             # the table and its columns
+dv table delete cts_project --yes         # deletes the table and all its records
+```
+
+`dv table create` names the primary name column `<schema-name>name` unless `--primary-column-schema-name` is given; its maximum length is 100 unless `--primary-column-max-length` is given. `dv table delete` deletes custom tables only. Without `--yes` it asks on a terminal and fails everywhere else; a table that does not exist is not an error.
+
+`dv column add <type>` adds a column of one of these types to `--table`. Every type takes `--schema-name`, `--display-name`, `--description` and `--required none|recommended|required`:
+
+| Type | Options |
+|---|---|
+| `text` | `--max-length` (1 to 4000, default 100) |
+| `memo` | `--max-length` (1 to 1048576, default 2000) |
+| `integer` | `--min`, `--max` |
+| `decimal` | `--precision` (0 to 10, default 2), `--min`, `--max` |
+| `boolean` | `--true-label`, `--false-label` (both required), `--default-true` |
+| `date` | a date without time, stored without time zone conversion |
+| `datetime` | `--time-zone-independent` |
+| `choice`, `multichoice` | `--option <label>` once per option, or `--global-choice <name>` |
+| `lookup` | `--target <table>` |
+| `customer` | a lookup to account or contact |
+| `polymorphic` | `--target <table>` once per table, at least two |
+| `image` | `--max-size-kb` (1 to 30720, default 10240), `--store-full-image` |
+
+```powershell
+dv column add text --table cts_project --schema-name cts_code --display-name "Code|1031=Kennung" --max-length 20 --required required
+dv column add choice --table cts_project --schema-name cts_stage --display-name "Stage" --option "Open" --option "Closed"
+dv column add lookup --table cts_project --schema-name cts_accountid --display-name "Account" --target account
+dv choice create --schema-name cts_priority --display-name "Priority" --option "Low" --option "High"
+```
+
+Choice options get the values `<option value prefix> × 10000`, plus 1 for each option after the first, from the publisher of the solution. Lookups delete the link, not the record, when the referenced record is deleted.
+
+### Records
+
+```powershell
+dv record query --table account --select name,revenue --filter "statecode eq 0" --orderby "name" --top 50
+dv record query --fetchxml accounts.xml              # a file, or the FetchXML itself
+dv record create --table account --data '{"name": "Contoso"}'    # prints the new record's ID
+dv record update --table account --id <guid> --data-file changes.json
+```
+
+Tables are given by logical name. `dv record query` reads every page, up to `--top` records; FetchXML queries are paged with the paging cookie unless they set `top` or `page`. `--formatted-values` adds Dataverse's formatted values, such as choice labels, as annotations; the text output shows them in place of the raw values. With `--json`, the result is `{"table": "account", "count": 1, "records": [...]}`, with the records as the Web API returns them. Values for `create` and `update` are a JSON object as the Web API takes it, including `@odata.bind` for lookups. `dv record update` never creates a record. `dv record create` is not idempotent: every run creates a record.
+
 ### Scripting
 
 Every command accepts `--profile` and `--json`. With `--json`, standard output receives exactly one JSON document: the result, or on failure an error object such as `{"error": {"kind": "dataverse", "message": "...", "status": 403, "code": "0x80040220"}}`. Messages for people go to standard error.
@@ -149,6 +227,7 @@ The `kind` of the error object says what failed:
 | `usage` | 2 | The command line or an input value is invalid, for example a refused `--client-id` |
 | `configuration` | 2 | Environment variables are missing or invalid; `variables` names them |
 | `profile` | 1 | No profile is selected, or the selected one does not exist |
+| `conflict` | 1 | A table, column or choice to create exists as a different kind of component |
 | `signInRequired` | 1 | The profile has not signed in, or its sign-in has expired; run `dv auth login` |
 | `signInCancelled` | 1 | The sign-in was cancelled in the browser |
 | `approvalRequired` | 1 | The tenant has not approved the app; `adminConsentUrl` and `loginCommand` are the ways out |

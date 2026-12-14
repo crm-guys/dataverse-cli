@@ -93,6 +93,22 @@ Changes while porting:
 
 Commands: `dv webresource deploy|list|get|delete`.
 
+## Phase 6: schema and data commands (done)
+
+Ported from the schema prototype ahead of phase 3, so that the first release includes it:
+
+- `dv table create|delete|metadata`, `dv column add <type>` for all column types, `dv choice create`, `dv record query|create|update`.
+- The `dv init` setup wizard.
+
+Changes while porting:
+
+- Labels in any set of languages (by LCID) instead of a fixed English and German pair. A label option takes every language in one value (`Project|1031=Projekt`); the first part is in the command's `--language`, else the profile's language (profile file format 3), else the environment's base language.
+- Schema name rules (lower case, publisher prefix) enforced in `Core`, not only in the CLI.
+- No project defaults: the prefix and option value prefix come from the solution's publisher, and labels that the prototype filled in English (yes/no options, the primary name column) are required options.
+- Create commands are idempotent: an existing table, column or choice is left unchanged and only added to the solution; a name taken by a different kind of component is a `conflict` error.
+- Every `dv init` step works from options; prompts appear only on a terminal.
+- Fixes: choice values start at the publisher's option value prefix, lookups reference the target's primary key, customer columns use `CreateCustomerRelationships`, relationship names include the table, date columns store dates without time zone conversion.
+
 ## Phase 4: first release
 
 `0.1.0-preview.1`, with phases 1 to 3.
@@ -125,18 +141,6 @@ Changes while porting:
 - `--dry-run` and `--json` output of the planned changes.
 
 Commands: `dv plugin deploy`, `dv plugin list`; reading plugin trace logs (`dv plugin trace`) is ported too.
-
-## Phase 6: schema and data commands
-
-Ported from the schema prototype, after deployment because deployment is what the replaced tools did:
-
-- `dv table create|delete|metadata`, `dv column add <type>` for all column types, `dv choice create`, `dv record query|create|update`.
-- The `dv init` setup wizard.
-
-Changes while porting:
-
-- Labels in any set of languages (by LCID) instead of a fixed English and German pair.
-- Schema name rules (lower case, publisher prefix) enforced in `Core`, not only in the CLI.
 
 ## Later
 
