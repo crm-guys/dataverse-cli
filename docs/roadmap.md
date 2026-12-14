@@ -109,6 +109,16 @@ Changes while porting:
 - Every `dv init` step works from options; prompts appear only on a terminal.
 - Fixes: choice values start at the publisher's option value prefix, lookups reference the target's primary key, customer columns use `CreateCustomerRelationships`, relationship names include the table, date columns store dates without time zone conversion.
 
+## Early preview
+
+`0.1.0-alpha.1`, with phases 1, 2 and 6, released before phase 4 so that people can try `dv` early. It is a prerelease: commands, options and `--json` output may change in any later release.
+
+What it does not have yet, and what phase 4 still requires before `0.1.0-preview.1`:
+
+- Web resource deployment (phase 3).
+- `dv`'s own app registration: interactive sign-in needs `--client-id`, for example `--client-id sdk-sample`. Because there is no default client ID yet, adding one later makes no tenant approve again.
+- The rest of phase 4's list: integration tests, real use in a pipeline, security review, guides and the repository settings.
+
 ## Phase 4: first release
 
 `0.1.0-preview.1`, with phases 1 to 3.
