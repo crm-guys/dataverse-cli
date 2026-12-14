@@ -69,7 +69,7 @@ public sealed record NewTable(string SchemaName, LabelText DisplayName, LabelTex
 /// <param name="PrimaryNameAttribute">The logical name of the primary name column, if any.</param>
 /// <param name="Ownership">The ownership type as Dataverse names it, such as <c>UserOwned</c>.</param>
 /// <param name="IsCustom">Whether the table is a custom table.</param>
-/// <param name="Columns">The columns, ordered by logical name, without the helper columns Dataverse derives from other columns.</param>
+/// <param name="Columns">The columns, ordered by logical name.</param>
 public sealed record TableMetadata(
     string LogicalName,
     string SchemaName,
@@ -92,6 +92,7 @@ public sealed record TableMetadata(
 /// <param name="IsCustom">Whether the column is a custom column.</param>
 /// <param name="IsValidForCreate">Whether a value can be set when a record is created.</param>
 /// <param name="IsValidForUpdate">Whether the value can be changed when a record is updated.</param>
+/// <param name="AttributeOf">The column this one belongs to, such as the lookup of its name column, or <see langword="null"/>.</param>
 public sealed record ColumnMetadata(
     string LogicalName,
     string SchemaName,
@@ -100,4 +101,5 @@ public sealed record ColumnMetadata(
     string? RequiredLevel,
     bool IsCustom,
     bool IsValidForCreate,
-    bool IsValidForUpdate);
+    bool IsValidForUpdate,
+    string? AttributeOf);

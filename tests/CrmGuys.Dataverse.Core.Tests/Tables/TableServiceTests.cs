@@ -201,7 +201,7 @@ public sealed class TableServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task Metadata_lists_the_columns_without_helper_columns()
+    public async Task Metadata_lists_every_column_with_the_column_it_belongs_to()
     {
         _api.Handler
             .Respond(HttpStatusCode.OK, Page(TableJson()))
@@ -231,8 +231,9 @@ public sealed class TableServiceTests : IDisposable
         Assert.Equal("Project", metadata.DisplayName);
         Assert.Null(metadata.PluralName);
         Assert.Equal("UserOwned", metadata.Ownership);
-        Assert.Equal(["cts_customerid", "cts_projectname"], metadata.Columns.Select(c => c.LogicalName));
-        Assert.Equal(new ColumnMetadata("cts_customerid", "cts_customerid", "Customer", "Customer", "ApplicationRequired", true, false, true), metadata.Columns[0]);
+        Assert.Equal(["cts_customerid", "cts_customeridname", "cts_projectname"], metadata.Columns.Select(c => c.LogicalName));
+        Assert.Equal(new ColumnMetadata("cts_customerid", "cts_customerid", "Customer", "Customer", "ApplicationRequired", true, false, true, null), metadata.Columns[0]);
+        Assert.Equal("cts_customerid", metadata.Columns[1].AttributeOf);
         Assert.Contains("$expand=Attributes($select=", Uri.UnescapeDataString(_api.Handler.Requests[1].Uri.Query), StringComparison.Ordinal);
     }
 

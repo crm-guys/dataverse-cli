@@ -56,7 +56,6 @@ public sealed class TableService
             $"EntityDefinitions({table.MetadataId})?$select={MetadataColumns}&$expand=Attributes($select={AttributeColumns})",
             cancellationToken).ConfigureAwait(false);
         var columns = (record.Attributes ?? [])
-            .Where(a => a.AttributeOf is null)
             .OrderBy(a => a.LogicalName, StringComparer.Ordinal)
             .Select(a => new ColumnMetadata(
                 a.LogicalName,
@@ -66,7 +65,8 @@ public sealed class TableService
                 a.RequiredLevel?.Value,
                 a.IsCustomAttribute ?? false,
                 a.IsValidForCreate ?? false,
-                a.IsValidForUpdate ?? false))
+                a.IsValidForUpdate ?? false,
+                a.AttributeOf))
             .ToList();
         return new TableMetadata(
             record.LogicalName,

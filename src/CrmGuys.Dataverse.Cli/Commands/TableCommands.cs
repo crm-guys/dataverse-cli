@@ -141,10 +141,11 @@ internal static class TableCommands
                 output.WriteLine($"Primary name: {metadata.PrimaryNameAttribute ?? "(none)"}");
                 output.WriteLine($"Ownership:    {metadata.Ownership}");
                 output.WriteLine();
-                var columns = new TextTable("COLUMN", "TYPE", "REQUIRED", "CREATE", "UPDATE", "CUSTOM", "DISPLAY NAME");
+                var columns = new TextTable("COLUMN", "TYPE", "REQUIRED", "CREATE", "UPDATE", "CUSTOM", "PART OF", "DISPLAY NAME");
                 foreach (var c in metadata.Columns)
                 {
-                    columns.Add(c.LogicalName, c.Type, c.RequiredLevel, YesNo(c.IsValidForCreate), YesNo(c.IsValidForUpdate), YesNo(c.IsCustom), c.DisplayName);
+                    columns.Add(
+                        c.LogicalName, c.Type, c.RequiredLevel, YesNo(c.IsValidForCreate), YesNo(c.IsValidForUpdate), YesNo(c.IsCustom), c.AttributeOf, c.DisplayName);
                 }
 
                 columns.Write(output);
