@@ -40,7 +40,7 @@ dv profile create dev --environment https://contoso.crm4.dynamics.com
 dv profile list
 dv profile use dev --global     # make it the default profile
 dv profile use dev --local      # select it for this folder and everything below
-dv profile delete dev           # signs the profile out first
+dv profile delete dev           # deletes its token cache too
 dv status                       # the profile in use, where it was selected, its environment, publisher and solution
 ```
 

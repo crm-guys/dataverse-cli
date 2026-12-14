@@ -31,6 +31,8 @@ public sealed class FakeIdentityPlatform : IIdentityPlatform
 
     public List<CachedApp> SignOuts { get; } = [];
 
+    public List<TokenCacheOptions> DeletedCaches { get; } = [];
+
     public List<string> RequestedScopes { get; } = [];
 
     public Task<SignedInAccount> SignInInteractiveAsync(InteractiveSignIn request, CancellationToken cancellationToken)
@@ -59,6 +61,12 @@ public sealed class FakeIdentityPlatform : IIdentityPlatform
     public Task SignOutAsync(CachedApp app, CancellationToken cancellationToken)
     {
         SignOuts.Add(app);
+        return Task.CompletedTask;
+    }
+
+    public Task DeleteCacheAsync(TokenCacheOptions cache, CancellationToken cancellationToken)
+    {
+        DeletedCaches.Add(cache);
         return Task.CompletedTask;
     }
 

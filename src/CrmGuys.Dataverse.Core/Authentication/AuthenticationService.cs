@@ -141,8 +141,8 @@ public sealed class AuthenticationService
     }
 
     /// <summary>
-    /// Removes the tokens of a profile's interactive sign-in from its cache, for example when the
-    /// profile is deleted. The profile itself is not changed.
+    /// Removes the tokens of a profile's interactive sign-in from its cache, for example when it
+    /// signs out or switches apps. The cache and the profile stay.
     /// </summary>
     /// <param name="profile">The profile.</param>
     /// <param name="cancellationToken">Cancels the operation.</param>
@@ -151,6 +151,20 @@ public sealed class AuthenticationService
     {
         ArgumentNullException.ThrowIfNull(profile);
         return CachedAppOf(profile) is { } app ? _platform.SignOutAsync(app, cancellationToken) : Task.CompletedTask;
+    }
+
+    /// <summary>
+    /// Deletes a profile's token cache with everything in it, for example when the profile is
+    /// deleted. Works whatever the profile's sign-in mode, because a profile that signed in
+    /// interactively before may have left a cache behind. The profile itself is not changed.
+    /// </summary>
+    /// <param name="profile">The profile.</param>
+    /// <param name="cancellationToken">Cancels the operation.</param>
+    /// <returns>A task that completes when the cache is deleted.</returns>
+    public Task DeleteTokenCacheAsync(Profile profile, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(profile);
+        return _platform.DeleteCacheAsync(CacheFor(profile.Name, profile.Auth?.AllowUnencryptedTokenCache ?? false), cancellationToken);
     }
 
     /// <summary>Checks whether a run can get a token, without opening the browser.</summary>

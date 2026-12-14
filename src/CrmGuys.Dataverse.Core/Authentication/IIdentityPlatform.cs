@@ -40,6 +40,16 @@ public interface IIdentityPlatform
     /// <param name="cancellationToken">Cancels the operation.</param>
     /// <returns>A task that completes when the accounts are removed.</returns>
     Task SignOutAsync(CachedApp app, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Deletes a persistent cache with everything in it: its encrypted store and its unencrypted
+    /// file, if one was allowed. A cache that does not exist, or cannot be opened on this machine,
+    /// is not an error.
+    /// </summary>
+    /// <param name="cache">The cache.</param>
+    /// <param name="cancellationToken">Cancels the operation.</param>
+    /// <returns>A task that completes when the cache is deleted.</returns>
+    Task DeleteCacheAsync(TokenCacheOptions cache, CancellationToken cancellationToken);
 }
 
 /// <summary>A persistent token cache.</summary>

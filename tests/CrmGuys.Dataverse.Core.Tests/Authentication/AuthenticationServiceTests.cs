@@ -256,6 +256,17 @@ public sealed class AuthenticationServiceTests : IDisposable
         Assert.Single(_platform.SignOuts);
     }
 
+    [Fact]
+    public async Task Delete_token_cache_deletes_the_profiles_cache_whatever_its_sign_in()
+    {
+        await Service().DeleteTokenCacheAsync(Dev, Ct);
+        await SignInDevAsync();
+        await Service().DeleteTokenCacheAsync(Dev, Ct);
+
+        Assert.Equal(["dv-dev", "dv-dev"], _platform.DeletedCaches.Select(c => c.Name));
+        Assert.Empty(_platform.SignOuts);
+    }
+
     private Profile Dev => _store.Get("dev");
 
     private ConnectionTarget Target() => ConnectionTarget.ForProfile(new ResolvedProfile(Dev, ProfileSource.Default, null));

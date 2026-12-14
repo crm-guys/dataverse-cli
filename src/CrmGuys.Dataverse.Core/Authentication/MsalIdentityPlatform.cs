@@ -91,20 +91,54 @@ internal sealed class MsalIdentityPlatform : IIdentityPlatform
         }
     }
 
+    /// <inheritdoc/>
+    public Task DeleteCacheAsync(TokenCacheOptions cache, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(cache);
+        cancellationToken.ThrowIfCancellationRequested();
+        foreach (var app in _publicApps.Keys.Where(a => a.Cache.Name == cache.Name))
+        {
+            _publicApps.TryRemove(app, out _);
+        }
+
+        try
+        {
+            var storage = Storage.Create(EncryptedStorage(cache.Name));
+            storage.VerifyPersistence();
+            storage.Clear(ignoreExceptions: false);
+        }
+        catch (MsalCachePersistenceException)
+        {
+            // a store that cannot be opened here cannot hold tokens written here
+        }
+
+        var unencrypted = Path.Combine(CacheDirectory, UnencryptedFile(cache.Name));
+        if (File.Exists(unencrypted))
+        {
+            File.Delete(unencrypted);
+        }
+
+        return Task.CompletedTask;
+    }
+
     private static string CacheDirectory => Path.Combine(MsalCacheHelper.UserRootDirectory, ".IdentityService");
 
-    private static async Task<MsalCacheHelper> CreateCacheHelperAsync(TokenCacheOptions cache)
-    {
-        var encrypted = new StorageCreationPropertiesBuilder(cache.Name + ".cache", CacheDirectory)
-            .WithMacKeyChain(KeychainService, cache.Name)
+    private static string UnencryptedFile(string name) => name + ".unencrypted.cache";
+
+    private static StorageCreationProperties EncryptedStorage(string name) =>
+        new StorageCreationPropertiesBuilder(name + ".cache", CacheDirectory)
+            .WithMacKeyChain(KeychainService, name)
             .WithLinuxKeyring(
                 KeyringSchema,
                 MsalCacheHelper.LinuxKeyRingDefaultCollection,
-                $"dv token cache ({cache.Name})",
+                $"dv token cache ({name})",
                 new KeyValuePair<string, string>("tool", "dv"),
-                new KeyValuePair<string, string>("cache", cache.Name))
+                new KeyValuePair<string, string>("cache", name))
             .Build();
-        var helper = await MsalCacheHelper.CreateAsync(encrypted).ConfigureAwait(false);
+
+    private static async Task<MsalCacheHelper> CreateCacheHelperAsync(TokenCacheOptions cache)
+    {
+        var helper = await MsalCacheHelper.CreateAsync(EncryptedStorage(cache.Name)).ConfigureAwait(false);
         try
         {
             helper.VerifyPersistence();
@@ -112,7 +146,7 @@ internal sealed class MsalIdentityPlatform : IIdentityPlatform
         }
         catch (MsalCachePersistenceException) when (cache.AllowUnencrypted && OperatingSystem.IsLinux())
         {
-            var unencrypted = new StorageCreationPropertiesBuilder(cache.Name + ".unencrypted.cache", CacheDirectory)
+            var unencrypted = new StorageCreationPropertiesBuilder(UnencryptedFile(cache.Name), CacheDirectory)
                 .WithUnprotectedFile()
                 .Build();
             return await MsalCacheHelper.CreateAsync(unencrypted).ConfigureAwait(false);

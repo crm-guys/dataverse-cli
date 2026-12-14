@@ -161,7 +161,7 @@ public sealed class ProfileCommandTests : IDisposable
     }
 
     [Fact]
-    public async Task Delete_signs_the_profile_out_and_forgets_its_affinity()
+    public async Task Delete_removes_the_token_cache_and_affinity_of_the_profile()
     {
         await _dv.RunOkAsync("profile", "create", "dev", "-e", Contoso);
         await _dv.RunOkAsync("profile", "create", "test", "-e", Contoso);
@@ -176,7 +176,7 @@ public sealed class ProfileCommandTests : IDisposable
         var fresh = new AffinityStore(_dv.Home);
         Assert.Null(fresh.Get("dev", "contoso.crm4.dynamics.com"));
         Assert.Equal("ARRAffinity=b", fresh.Get("test", "contoso.crm4.dynamics.com"));
-        Assert.Equal("dv-dev", Assert.Single(_dv.Identity.SignOuts).Cache.Name);
+        Assert.Equal("dv-dev", Assert.Single(_dv.Identity.DeletedCaches).Name);
     }
 
     [Fact]
