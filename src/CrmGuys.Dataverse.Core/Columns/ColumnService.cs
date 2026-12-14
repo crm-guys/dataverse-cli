@@ -133,7 +133,7 @@ public sealed class ColumnService
         SchemaContext context,
         CancellationToken cancellationToken)
     {
-        var added = await SolutionComponents.EnsureAsync(_client, context, attribute.MetadataId, SolutionComponents.Attribute, cancellationToken)
+        var added = await SolutionComponents.EnsureAsync(_client, context, attribute.MetadataId, SolutionComponents.Attribute, owner.MetadataId, cancellationToken)
             .ConfigureAwait(false);
         if (!hasRelationships)
         {
@@ -145,7 +145,7 @@ public sealed class ColumnService
             cancellationToken).ConfigureAwait(false);
         foreach (var relationship in relationships)
         {
-            added |= await SolutionComponents.EnsureAsync(_client, context, relationship.MetadataId, SolutionComponents.Relationship, cancellationToken)
+            added |= await SolutionComponents.EnsureAsync(_client, context, relationship.MetadataId, SolutionComponents.Relationship, owner.MetadataId, cancellationToken)
                 .ConfigureAwait(false);
         }
 

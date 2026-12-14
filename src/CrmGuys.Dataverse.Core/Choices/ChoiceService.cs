@@ -82,7 +82,7 @@ public sealed class ChoiceService
         var existing = await FindAsync(choice.Name, cancellationToken).ConfigureAwait(false);
         if (existing is not null)
         {
-            var added = await SolutionComponents.EnsureAsync(_client, context, existing.MetadataId, SolutionComponents.OptionSet, cancellationToken)
+            var added = await SolutionComponents.EnsureAsync(_client, context, existing.MetadataId, SolutionComponents.OptionSet, null, cancellationToken)
                 .ConfigureAwait(false);
             return new SchemaChange<Choice>(existing, Created: false, added, context.Solution.UniqueName);
         }

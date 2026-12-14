@@ -264,8 +264,25 @@ public sealed class ColumnServiceTests : IDisposable
 
         Assert.False(change.Created);
         Assert.True(change.AddedToSolution);
-        Assert.Contains("componenttype eq 2", Uri.UnescapeDataString(_api.Handler.Requests[2].Uri.Query), StringComparison.Ordinal);
+        var query = Uri.UnescapeDataString(_api.Handler.Requests[2].Uri.Query);
+        Assert.Contains($"objectid eq {ColumnId} and componenttype eq 2", query, StringComparison.Ordinal);
+        Assert.Contains($"objectid eq {TableId} and componenttype eq 1 and rootcomponentbehavior eq 0", query, StringComparison.Ordinal);
         Assert.EndsWith("/AddSolutionComponent", _api.Handler.Requests[3].Uri.AbsolutePath, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task An_existing_column_of_a_table_in_the_solution_with_all_subcomponents_is_in_the_solution()
+    {
+        _api.Handler
+            .Respond(HttpStatusCode.OK, Page(TableServiceTests.TableJson()))
+            .Respond(HttpStatusCode.OK, Page(AttributeJson("StringType")))
+            .Respond(HttpStatusCode.OK, Page("""{ "solutioncomponentid": "44444444-4444-4444-4444-444444444444" }"""));
+
+        var change = await new ColumnService(_api.CreateClient()).AddAsync("cts_project", new NewTextColumn("cts_field", Name), SchemaFixtures.Context(), Ct);
+
+        Assert.False(change.Created);
+        Assert.False(change.AddedToSolution);
+        Assert.All(_api.Handler.Requests, r => Assert.Equal(HttpMethod.Get, r.Method));
     }
 
     [Fact]

@@ -84,10 +84,9 @@ public sealed class TableServiceTests : IDisposable
         Assert.False(change.Created);
         Assert.True(change.AddedToSolution);
         Assert.Equal(3, _api.Handler.Requests.Count);
-        Assert.Contains(
-            $"objectid eq {TableId} and componenttype eq 1",
-            Uri.UnescapeDataString(_api.Handler.Requests[1].Uri.Query),
-            StringComparison.Ordinal);
+        var query = Uri.UnescapeDataString(_api.Handler.Requests[1].Uri.Query);
+        Assert.Contains($"objectid eq {TableId} and componenttype eq 1", query, StringComparison.Ordinal);
+        Assert.DoesNotContain("rootcomponentbehavior", query, StringComparison.Ordinal);
         var add = JsonDocument.Parse(_api.Handler.Requests[2].Body!).RootElement;
         Assert.EndsWith("/AddSolutionComponent", _api.Handler.Requests[2].Uri.AbsolutePath, StringComparison.Ordinal);
         Assert.Equal(TableId, add.GetProperty("ComponentId").GetString());

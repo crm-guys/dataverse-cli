@@ -102,7 +102,7 @@ public sealed class TableService
         var existing = await FindAsync(table.SchemaName, cancellationToken).ConfigureAwait(false);
         if (existing is not null)
         {
-            var added = await SolutionComponents.EnsureAsync(_client, context, existing.MetadataId, SolutionComponents.Entity, cancellationToken)
+            var added = await SolutionComponents.EnsureAsync(_client, context, existing.MetadataId, SolutionComponents.Entity, null, cancellationToken)
                 .ConfigureAwait(false);
             return new SchemaChange<Table>(existing, Created: false, added, context.Solution.UniqueName);
         }

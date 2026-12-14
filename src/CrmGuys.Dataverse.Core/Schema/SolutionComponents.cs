@@ -20,13 +20,15 @@ internal static class SolutionComponents
     internal const int Relationship = 10;
 
     /// <summary>
-    /// Adds a component to the context's solution unless it is in it already. Only the component
-    /// itself is added, without subcomponents or the components it requires.
+    /// Adds a component to the context's solution unless it is in it already, on its own or as a
+    /// subcomponent of its table when the solution holds the table with all its subcomponents.
+    /// Only the component itself is added, without subcomponents or the components it requires.
     /// </summary>
     /// <param name="client">The client of the environment.</param>
     /// <param name="context">The context naming the solution.</param>
     /// <param name="objectId">The metadata ID of the component.</param>
     /// <param name="componentType">The component type, such as <see cref="Entity"/>.</param>
+    /// <param name="tableId">The metadata ID of the table a column or relationship belongs to, or <see langword="null"/> for a table or global choice.</param>
     /// <param name="cancellationToken">Cancels the requests.</param>
     /// <returns><see langword="true"/> when the component was added; <see langword="false"/> when it was in the solution already.</returns>
     /// <exception cref="DataverseException">A request failed.</exception>
@@ -35,11 +37,15 @@ internal static class SolutionComponents
         SchemaContext context,
         Guid objectId,
         int componentType,
+        Guid? tableId,
         CancellationToken cancellationToken)
     {
-        var filter = string.Create(
-            CultureInfo.InvariantCulture,
-            $"_solutionid_value eq {context.Solution.Id} and objectid eq {objectId} and componenttype eq {componentType}");
+        var own = string.Create(CultureInfo.InvariantCulture, $"objectid eq {objectId} and componenttype eq {componentType}");
+        // rootcomponentbehavior 0: the solution holds the table with all its subcomponents
+        var match = tableId is { } table
+            ? string.Create(CultureInfo.InvariantCulture, $"(({own}) or (objectid eq {table} and componenttype eq {Entity} and rootcomponentbehavior eq 0))")
+            : own;
+        var filter = $"_solutionid_value eq {context.Solution.Id} and {match}";
         var existing = await client.GetCollectionAsync<ComponentRecord>($"solutioncomponents?$select=solutioncomponentid&$filter={filter}", cancellationToken)
             .ConfigureAwait(false);
         if (existing.Count > 0)
