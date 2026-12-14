@@ -28,14 +28,31 @@ public sealed class CliAppTests : IDisposable
 
         Assert.Equal(2, result.ExitCode);
         Assert.NotEmpty(result.Error);
+        Assert.DoesNotContain("\"error\"", result.Output, StringComparison.Ordinal);
+        Assert.Contains("Usage:", result.Output, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("profile")]
+    [InlineData("solution", "version")]
+    public async Task A_command_group_without_a_subcommand_is_a_usage_error_and_shows_its_help(params string[] args)
+    {
+        var result = await _dv.RunAsync(args);
+
+        Assert.Equal(2, result.ExitCode);
+        Assert.Contains("Commands:", result.Output, StringComparison.Ordinal);
+        Assert.DoesNotContain("\"error\"", result.Output, StringComparison.Ordinal);
     }
 
     [Fact]
-    public async Task A_command_group_without_a_subcommand_is_a_usage_error()
+    public async Task With_json_several_parse_errors_form_one_message_with_plain_line_breaks()
     {
-        var result = await _dv.RunAsync("profile");
+        var result = await _dv.RunAsync("solution", "version", "set", "x", "y", "--json");
 
         Assert.Equal(2, result.ExitCode);
+        var message = result.Json().GetProperty("error").GetProperty("message").GetString() ?? string.Empty;
+        Assert.Contains('\n', message);
+        Assert.DoesNotContain('\r', message);
     }
 
     [Fact]

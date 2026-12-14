@@ -30,14 +30,15 @@ internal static class CliApp
             return await parseResult.InvokeAsync(configuration, cancellationToken).ConfigureAwait(false);
         }
 
-        if (parseResult.GetResult(globals.Json) is null)
+        // a flag has an implicit result even when it is not on the command line
+        if (parseResult.GetResult(globals.Json) is not { Implicit: false })
         {
             // prints the errors and the help of the command
             await parseResult.InvokeAsync(configuration, cancellationToken).ConfigureAwait(false);
         }
         else
         {
-            var message = string.Join(Environment.NewLine, parseResult.Errors.Select(e => e.Message));
+            var message = string.Join('\n', parseResult.Errors.Select(e => e.Message));
             CommandFailure.Usage(message).Write(configuration.Output, configuration.Error, json: true);
         }
 
