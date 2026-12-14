@@ -24,79 +24,84 @@ internal static class AuthCommands
             Status(globals, services),
         };
 
+    /// <summary>Signs a profile in as <c>dv auth login</c> does, with the login options of the command line.</summary>
+    /// <param name="context">The context of the running command.</param>
+    /// <param name="profile">The profile to sign in.</param>
+    /// <param name="options">The login options of the command.</param>
+    /// <param name="clientId">The client ID or alias to use when the command line names none, or <see langword="null"/>.</param>
+    /// <param name="cancellationToken">Cancels the sign-in.</param>
+    /// <returns>The profile with its sign-in recorded, saved in the profile store.</returns>
+    /// <exception cref="InputException">The options do not fit together, or no client ID is known for a first login.</exception>
+    /// <exception cref="AuthenticationException">The sign-in failed.</exception>
+    internal static async Task<Profile> LoginAsync(
+        CommandContext context,
+        Profile profile,
+        LoginOptions options,
+        string? clientId,
+        CancellationToken cancellationToken)
+    {
+        var rawClientId = context.ParseResult.GetValue(options.ClientId) ?? clientId;
+        var tenantId = context.ParseResult.GetValue(options.Tenant);
+        var auth = context.Get<AuthenticationService>();
+
+        if (UsesClientSecret(context, profile, options))
+        {
+            if (context.ParseResult.GetValue(options.AllowUnencrypted))
+            {
+                throw new InputException("--allow-unencrypted-token-cache applies to interactive sign-in only; client secret sign-in caches no tokens.");
+            }
+
+            var id = rawClientId is not null
+                ? ClientIds.ParseOwnApp(rawClientId)
+                : profile.Auth is { Mode: AuthMode.ClientSecret } previous
+                    ? previous.ClientId
+                    : throw new InputException("Client secret sign-in needs the client ID of your app registration: pass --client-id <guid>.");
+            return await auth.LoginClientSecretAsync(profile, new ClientSecretLogin(id, tenantId), cancellationToken).ConfigureAwait(false);
+        }
+
+        var interactiveId = rawClientId is not null
+            ? ClientIds.ParseForInteractive(rawClientId)
+            : profile.Auth is { Mode: AuthMode.Interactive } interactive
+                ? interactive.ClientId
+                : throw new InputException(
+                    "Pass --client-id: dv has no app registration of its own yet. Use --client-id <guid> for an app registration of your tenant, "
+                    + $"or --client-id {ClientIds.SdkSampleAlias} for the app of Microsoft's Dataverse SDK sample ({ClientIds.SdkSample}), "
+                    + $"for example: {CommandFailure.SdkSampleLoginCommand(profile.Name)}");
+        var login = new InteractiveLogin(interactiveId, tenantId, context.ParseResult.GetValue(options.AllowUnencrypted));
+        return await auth.LoginInteractiveAsync(profile, login, context.Notice, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Tells whether a login signs in with a client secret: by <c>--mode</c>, else by the profile's mode.</summary>
+    /// <param name="context">The context of the running command.</param>
+    /// <param name="profile">The profile to sign in.</param>
+    /// <param name="options">The login options of the command.</param>
+    /// <returns><see langword="true"/> for client secret sign-in.</returns>
+    internal static bool UsesClientSecret(CommandContext context, Profile profile, LoginOptions options) =>
+        (context.ParseResult.GetValue(options.Mode) ?? ModeName(profile.Auth?.Mode)) == ClientSecretMode;
+
+    /// <summary>Describes a sign-in for people.</summary>
+    /// <param name="profile">The signed-in profile.</param>
+    /// <returns>The sentence.</returns>
+    internal static string DescribeLogin(Profile profile)
+    {
+        var result = Describe(profile.Auth!);
+        return result.Account is { } account
+            ? $"Signed in profile '{profile.Name}' to {profile.Environment} as {account} (tenant {result.TenantId}, app {result.App})."
+            : $"Signed in profile '{profile.Name}' to {profile.Environment} as app {result.App} (tenant {result.TenantId}).";
+    }
+
     private static Command Login(GlobalOptions globals, IServiceProvider services)
     {
-        var clientId = new Option<string?>("--client-id")
-        {
-            Description = $"The app registration to sign in with: its client ID, or '{ClientIds.SdkSampleAlias}' for the app of Microsoft's Dataverse SDK sample. "
-                + "Required on the first login; later logins reuse the profile's app.",
-            HelpName = "guid|sdk-sample",
-        };
-        var tenant = new Option<Guid?>("--tenant")
-        {
-            Description = "The tenant ID. Defaults to the tenant the environment belongs to.",
-            HelpName = "tenant-id",
-            CustomParser = ParseTenant,
-        };
-        var mode = new Option<string?>("--mode")
-        {
-            Description = $"'{InteractiveMode}' signs a person in through the browser; '{ClientSecretMode}' signs an app in with the secret in "
-                + $"{EnvironmentVariables.ClientSecret}. Defaults to the profile's mode, or {InteractiveMode}.",
-            HelpName = $"{InteractiveMode}|{ClientSecretMode}",
-        };
-        mode.AcceptOnlyFromAmong(InteractiveMode, ClientSecretMode);
-        var allowUnencrypted = new Option<bool>("--allow-unencrypted-token-cache")
-        {
-            Description = "Where tokens cannot be cached encrypted (Linux without a keyring), cache them unencrypted instead of failing.",
-        };
-        var command = new Command("login", "Sign the profile in, interactively or with a client secret, and record how in the profile.")
-        {
-            clientId, tenant, mode, allowUnencrypted,
-        };
+        var options = new LoginOptions();
+        var command = new Command("login", "Sign the profile in, interactively or with a client secret, and record how in the profile.");
+        options.AddTo(command);
         command.SetHandler(globals, services, async (context, cancellationToken) =>
         {
             var profile = RequireLoginProfile(context);
-            var rawClientId = context.ParseResult.GetValue(clientId);
-            var tenantId = context.ParseResult.GetValue(tenant);
-            var auth = context.Get<AuthenticationService>();
-            var clientSecret = (context.ParseResult.GetValue(mode) ?? ModeName(profile.Auth?.Mode)) == ClientSecretMode;
-
-            Profile updated;
-            if (clientSecret)
-            {
-                if (context.ParseResult.GetValue(allowUnencrypted))
-                {
-                    throw new InputException("--allow-unencrypted-token-cache applies to interactive sign-in only; client secret sign-in caches no tokens.");
-                }
-
-                var id = rawClientId is not null
-                    ? ClientIds.ParseOwnApp(rawClientId)
-                    : profile.Auth is { Mode: AuthMode.ClientSecret } previous
-                        ? previous.ClientId
-                        : throw new InputException("Client secret sign-in needs the client ID of your app registration: pass --client-id <guid>.");
-                updated = await auth.LoginClientSecretAsync(profile, new ClientSecretLogin(id, tenantId), cancellationToken).ConfigureAwait(false);
-            }
-            else
-            {
-                var id = rawClientId is not null
-                    ? ClientIds.ParseForInteractive(rawClientId)
-                    : profile.Auth is { Mode: AuthMode.Interactive } previous
-                        ? previous.ClientId
-                        : throw new InputException(
-                            "Pass --client-id: dv has no app registration of its own yet. Use --client-id <guid> for an app registration of your tenant, "
-                            + $"or --client-id {ClientIds.SdkSampleAlias} for the app of Microsoft's Dataverse SDK sample ({ClientIds.SdkSample}), "
-                            + $"for example: {CommandFailure.SdkSampleLoginCommand(profile.Name)}");
-                var login = new InteractiveLogin(id, tenantId, context.ParseResult.GetValue(allowUnencrypted));
-                updated = await auth.LoginInteractiveAsync(profile, login, context.Notice, cancellationToken).ConfigureAwait(false);
-            }
-
-            var result = Describe(updated.Auth!);
+            var updated = await LoginAsync(context, profile, options, null, cancellationToken).ConfigureAwait(false);
             context.WriteResult(
-                new { profile = updated.Name, environment = updated.Environment, auth = result },
-                output => output.WriteLine(
-                    result.Account is { } account
-                        ? $"Signed in profile '{updated.Name}' to {updated.Environment} as {account} (tenant {result.TenantId}, app {result.App})."
-                        : $"Signed in profile '{updated.Name}' to {updated.Environment} as app {result.App} (tenant {result.TenantId})."));
+                new { profile = updated.Name, environment = updated.Environment, auth = Describe(updated.Auth!) },
+                output => output.WriteLine(DescribeLogin(updated)));
         });
         return command;
     }
@@ -220,5 +225,63 @@ internal static class AuthCommands
         /// <summary>Gets the app for people: the client ID and its alias.</summary>
         [System.Text.Json.Serialization.JsonIgnore]
         public string App => ClientAlias is null ? ClientId.ToString() : $"{ClientId} ({ClientAlias})";
+    }
+
+    /// <summary>The options of <c>dv auth login</c>, which <c>dv init</c> takes as well.</summary>
+    internal sealed class LoginOptions
+    {
+        /// <summary>Gets the option that names the app registration.</summary>
+        internal Option<string?> ClientId { get; } = new("--client-id")
+        {
+            Description = $"The app registration to sign in with: its client ID, or '{ClientIds.SdkSampleAlias}' for the app of Microsoft's Dataverse SDK sample. "
+                + "Required on the first login; later logins reuse the profile's app.",
+            HelpName = "guid|sdk-sample",
+        };
+
+        /// <summary>Gets the option that names the tenant.</summary>
+        internal Option<Guid?> Tenant { get; } = new("--tenant")
+        {
+            Description = "The tenant ID. Defaults to the tenant the environment belongs to.",
+            HelpName = "tenant-id",
+            CustomParser = ParseTenant,
+        };
+
+        /// <summary>Gets the option that chooses the sign-in mode.</summary>
+        internal Option<string?> Mode { get; } = CreateMode();
+
+        /// <summary>Gets the option that allows an unencrypted token cache.</summary>
+        internal Option<bool> AllowUnencrypted { get; } = new("--allow-unencrypted-token-cache")
+        {
+            Description = "Where tokens cannot be cached encrypted (Linux without a keyring), cache them unencrypted instead of failing.",
+        };
+
+        /// <summary>Tells whether any login option is on the command line.</summary>
+        /// <param name="result">The parsed command line.</param>
+        /// <returns><see langword="true"/> when at least one login option is given.</returns>
+        internal bool AnyGiven(ParseResult result) =>
+            result.GetResult(ClientId) is { Implicit: false } || result.GetResult(Tenant) is { Implicit: false }
+            || result.GetResult(Mode) is { Implicit: false } || result.GetValue(AllowUnencrypted);
+
+        /// <summary>Adds the options to a command.</summary>
+        /// <param name="command">The command.</param>
+        internal void AddTo(Command command)
+        {
+            command.Options.Add(ClientId);
+            command.Options.Add(Tenant);
+            command.Options.Add(Mode);
+            command.Options.Add(AllowUnencrypted);
+        }
+
+        private static Option<string?> CreateMode()
+        {
+            var mode = new Option<string?>("--mode")
+            {
+                Description = $"'{InteractiveMode}' signs a person in through the browser; '{ClientSecretMode}' signs an app in with the secret in "
+                    + $"{EnvironmentVariables.ClientSecret}. Defaults to the profile's mode, or {InteractiveMode}.",
+                HelpName = $"{InteractiveMode}|{ClientSecretMode}",
+            };
+            mode.AcceptOnlyFromAmong(InteractiveMode, ClientSecretMode);
+            return mode;
+        }
     }
 }
