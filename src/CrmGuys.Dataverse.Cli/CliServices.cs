@@ -22,6 +22,7 @@ internal static class CliServices
         services.AddSingleton<ProfileStore>();
         services.AddSingleton<ProfileResolver>();
         services.AddSingleton(new EnvironmentVariables(settings.GetEnvironmentVariable));
+        services.AddSingleton<IPrompter, ConsolePrompter>();
         services.AddDataverseWebApi(settings.Home);
         services.AddDataverseAuthentication();
         configure?.Invoke(services);

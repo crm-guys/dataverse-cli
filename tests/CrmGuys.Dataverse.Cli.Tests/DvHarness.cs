@@ -35,12 +35,15 @@ internal sealed class DvHarness : IDisposable
 
     public FakeIdentityPlatform Identity { get; } = new();
 
+    public FakePrompter Prompter { get; } = new();
+
     public async Task<DvResult> RunAsync(params string[] args)
     {
         var settings = new CliSettings(Home, WorkingDirectory, name => EnvironmentVariables.GetValueOrDefault(name));
         await using var services = CliServices.Build(settings, s =>
         {
             s.AddSingleton<IIdentityPlatform>(Identity);
+            s.AddSingleton<IPrompter>(Prompter);
             s.AddHttpClient(DataverseClientFactory.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => Http);
             s.AddHttpClient(TenantDiscovery.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => Http);
         });

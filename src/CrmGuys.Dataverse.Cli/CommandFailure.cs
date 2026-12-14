@@ -1,6 +1,7 @@
 using CrmGuys.Dataverse.Core;
 using CrmGuys.Dataverse.Core.Authentication;
 using CrmGuys.Dataverse.Core.Profiles;
+using CrmGuys.Dataverse.Core.Schema;
 using CrmGuys.Dataverse.Core.WebApi;
 
 namespace CrmGuys.Dataverse.Cli;
@@ -34,6 +35,7 @@ internal sealed record CommandFailure(string Kind, string Message, int ExitCode)
             Details = new Dictionary<string, object?> { ["variables"] = configuration.Variables },
         },
         ProfileException => new("profile", exception.Message, ExitCodes.Failure),
+        SchemaConflictException => new("conflict", exception.Message, ExitCodes.Failure),
         DataverseException dataverse => new("dataverse", dataverse.Message, ExitCodes.Failure)
         {
             Status = (int?)dataverse.StatusCode,

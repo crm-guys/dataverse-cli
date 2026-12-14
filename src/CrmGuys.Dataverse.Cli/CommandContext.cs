@@ -2,6 +2,7 @@ using System.CommandLine;
 using CrmGuys.Dataverse.Core;
 using CrmGuys.Dataverse.Core.Authentication;
 using CrmGuys.Dataverse.Core.Profiles;
+using CrmGuys.Dataverse.Core.Schema;
 using CrmGuys.Dataverse.Core.WebApi;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -86,6 +87,33 @@ internal sealed class CommandContext
     {
         var credential = Get<AuthenticationService>().CreateCredential(target);
         return Get<DataverseClientFactory>().Create(new DataverseConnection(target.Environment, credential, target.AffinityScope));
+    }
+
+    /// <summary>
+    /// Reads where new components go: the solution named by <paramref name="solution"/> or the
+    /// profile's solution, its publisher, and the languages of the environment, with the label
+    /// language named by <paramref name="language"/> or the profile's language.
+    /// </summary>
+    /// <param name="target">The target of the run.</param>
+    /// <param name="client">The client of the target.</param>
+    /// <param name="solution">The <c>--solution</c> option.</param>
+    /// <param name="language">The <c>--language</c> option.</param>
+    /// <param name="cancellationToken">Cancels the requests.</param>
+    /// <returns>The schema context.</returns>
+    /// <exception cref="InputException">No solution is given, the solution is managed, or the language is not provisioned.</exception>
+    /// <exception cref="DataverseException">The solution does not exist, or a request failed.</exception>
+    internal Task<SchemaContext> LoadSchemaContextAsync(
+        ConnectionTarget target,
+        DataverseClient client,
+        Option<string?> solution,
+        Option<int?> language,
+        CancellationToken cancellationToken)
+    {
+        var uniqueName = ParseResult.GetValue(solution) ?? target.Profile?.Profile.Solution?.UniqueName
+            ?? throw new InputException(target.ProfileName is { } name
+                ? $"Profile '{name}' has no solution: pass --solution, or select one with 'dv solution select'."
+                : "Pass --solution: a run without a profile has no default solution.");
+        return SchemaContext.LoadAsync(client, uniqueName, ParseResult.GetValue(language) ?? target.Profile?.Profile.Language, cancellationToken);
     }
 
     /// <summary>Writes the result of the command: JSON or text, depending on <c>--json</c>.</summary>
