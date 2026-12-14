@@ -1,6 +1,8 @@
 using System.CommandLine;
+using CrmGuys.Dataverse.Cli.Credentials;
 using CrmGuys.Dataverse.Core;
 using CrmGuys.Dataverse.Core.Profiles;
+using CrmGuys.Dataverse.Core.WebApi;
 
 namespace CrmGuys.Dataverse.Cli.Commands;
 
@@ -168,6 +170,8 @@ internal static class ProfileCommands
             var store = context.Get<ProfileStore>();
             var profile = store.Get(context.ParseResult.GetRequiredValue(name));
             var wasDefault = ProfileName.Comparer.Equals(store.DefaultProfileName, profile.Name);
+            context.Get<AffinityStore>().Remove(profile.Name);
+            context.Get<ICredentialProvider>().Forget(profile.Name);
             store.Remove(profile.Name);
 
             context.WriteResult(

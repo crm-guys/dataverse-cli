@@ -1,5 +1,7 @@
 using System.CommandLine;
+using CrmGuys.Dataverse.Cli.Credentials;
 using CrmGuys.Dataverse.Core.Profiles;
+using CrmGuys.Dataverse.Core.WebApi;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace CrmGuys.Dataverse.Cli;
@@ -64,6 +66,16 @@ internal sealed class CommandContext
         ResolveProfile() ?? throw new ProfileException(
             "No profile is selected. Create one with 'dv profile create <name> --environment <url>', "
             + "or select one with --profile, DV_PROFILE or 'dv profile use'.");
+
+    /// <summary>Creates a Web API client for a profile's environment, signing in first when needed.</summary>
+    /// <param name="profile">The profile.</param>
+    /// <param name="cancellationToken">Cancels signing in.</param>
+    /// <returns>The client, keeping server affinity under the profile's name.</returns>
+    internal async Task<DataverseClient> ConnectAsync(Profile profile, CancellationToken cancellationToken)
+    {
+        var credential = await Get<ICredentialProvider>().GetCredentialAsync(profile, Notice, cancellationToken).ConfigureAwait(false);
+        return Get<DataverseClientFactory>().Create(new DataverseConnection(profile.Environment, credential, profile.Name));
+    }
 
     /// <summary>Writes the result of the command: JSON or text, depending on <c>--json</c>.</summary>
     /// <param name="document">The JSON result.</param>

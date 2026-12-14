@@ -1,5 +1,6 @@
 using System.Text.Json;
 using CrmGuys.Dataverse.Core.Profiles;
+using CrmGuys.Dataverse.Core.WebApi;
 
 namespace CrmGuys.Dataverse.Cli.Tests;
 
@@ -157,6 +158,26 @@ public sealed class ProfileCommandTests : IDisposable
         Assert.True(result.Json().GetProperty("wasDefault").GetBoolean());
         Assert.Contains("No default profile", result.Error, StringComparison.Ordinal);
         Assert.Empty(new ProfileStore(_dv.Home).List());
+    }
+
+    [Fact]
+    public async Task Delete_forgets_the_affinity_and_signed_in_account_of_the_profile()
+    {
+        await _dv.RunOkAsync("profile", "create", "dev", "-e", Contoso);
+        await _dv.RunOkAsync("profile", "create", "test", "-e", Contoso);
+        var affinity = new AffinityStore(_dv.Home);
+        affinity.Set("dev", "contoso.crm4.dynamics.com", "ARRAffinity=a");
+        affinity.Set("test", "contoso.crm4.dynamics.com", "ARRAffinity=b");
+        var account = Path.Combine(_dv.Home.Path, "accounts", "dev.json");
+        Directory.CreateDirectory(Path.GetDirectoryName(account)!);
+        await File.WriteAllTextAsync(account, "{}", TestContext.Current.CancellationToken);
+
+        await _dv.RunOkAsync("profile", "delete", "Dev");
+
+        var fresh = new AffinityStore(_dv.Home);
+        Assert.Null(fresh.Get("dev", "contoso.crm4.dynamics.com"));
+        Assert.Equal("ARRAffinity=b", fresh.Get("test", "contoso.crm4.dynamics.com"));
+        Assert.False(File.Exists(account));
     }
 
     [Fact]

@@ -1,5 +1,7 @@
+using Azure.Identity;
 using CrmGuys.Dataverse.Core;
 using CrmGuys.Dataverse.Core.Profiles;
+using CrmGuys.Dataverse.Core.WebApi;
 
 namespace CrmGuys.Dataverse.Cli;
 
@@ -25,6 +27,13 @@ internal sealed record CommandFailure(string Kind, string Message, int ExitCode)
     {
         InputException => Usage(exception.Message),
         ProfileException => new("profile", exception.Message, ExitCodes.Failure),
+        DataverseException dataverse => new("dataverse", dataverse.Message, ExitCodes.Failure)
+        {
+            Status = (int?)dataverse.StatusCode,
+            Code = dataverse.ErrorCode,
+        },
+        AuthenticationFailedException or CredentialUnavailableException =>
+            new("authentication", $"Sign-in failed: {exception.Message}", ExitCodes.Failure),
         _ => new("unexpected", $"{exception.GetType().Name}: {exception.Message}", ExitCodes.Failure),
     };
 
@@ -40,7 +49,8 @@ internal sealed record CommandFailure(string Kind, string Message, int ExitCode)
     /// <param name="details">Extra text for standard error, such as a stack trace.</param>
     internal void Write(TextWriter output, TextWriter error, bool json, string? details = null)
     {
-        error.WriteLine($"error: {Message}");
+        var status = Status is null ? string.Empty : Code is null ? $" (HTTP {Status})" : $" (HTTP {Status}, {Code})";
+        error.WriteLine($"error: {Message}{status}");
         if (details is not null)
         {
             error.WriteLine(details);
