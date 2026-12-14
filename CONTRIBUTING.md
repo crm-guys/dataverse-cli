@@ -51,6 +51,6 @@ The `release` workflow builds, tests and packs with the version taken from the t
 
 One-time setup, done once by a maintainer:
 
-- On nuget.org, create a trusted publishing policy: owner `crm-guys`, repository `dataverse-cli`, workflow file `release.yml`, environment `release`.
-- In the GitHub repository settings, create the environment `release` with the secret `NUGET_USER` (the nuget.org account or organization name, not an email address). Add required reviewers to get an approval step before each publish.
-- Request [ID prefix reservation](https://learn.microsoft.com/en-us/nuget/nuget-org/id-prefix-reservation) for `CrmGuys` on nuget.org.
+- On nuget.org, create the organization `crm-guys` so packages do not depend on one person's account, then create a trusted publishing policy owned by it: repository owner `crm-guys`, repository `dataverse-cli`, workflow file `release.yml`, environment `release`. The policy stays active only while the member who created it remains in the organization.
+- In the GitHub repository settings, create the environment `release`. Limit its deployment branches and tags to the tag pattern `v*`, add required reviewers to get an approval step before each publish, and add the secret `NUGET_USER`: the nuget.org username (profile name) of the member who created the policy, not an organization name or email address.
+- Request [ID prefix reservation](https://learn.microsoft.com/en-us/nuget/nuget-org/id-prefix-reservation) for `CrmGuys` by mail to account@nuget.org, naming the owner `crm-guys`.
