@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>dv</AssemblyName>
+    <RootNamespace>CrmGuys.Dataverse.Cli</RootNamespace>
+    <!-- lets the tool run on a newer runtime when the targeted one is not installed -->
+    <RollForward>Major</RollForward>
+
+    <IsPackable>true</IsPackable>
+    <PackAsTool>true</PackAsTool>
+    <ToolCommandName>dv</ToolCommandName>
+    <PackageId>CrmGuys.Dataverse.Cli</PackageId>
+    <Description>Command-line tool for Microsoft Dataverse: deploy plugins and web resources, and work with solutions and data, from a workstation or a pipeline.</Description>
+    <PackageTags>dataverse;power-platform;dynamics-365;plugins;webresources;cli;alm</PackageTags>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="../../README.md" Pack="true" PackagePath="/" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="System.CommandLine" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../CrmGuys.Dataverse.Core/CrmGuys.Dataverse.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="CrmGuys.Dataverse.Cli.Tests" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,5 @@
+* text=auto eol=lf
+*.{cmd,bat} text eol=crlf
+*.png binary
+*.dll binary
+*.snk binary

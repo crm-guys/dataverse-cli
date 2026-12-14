@@ -1,0 +1,13 @@
+[Bb]in/
+[Oo]bj/
+artifacts/
+*.nupkg
+*.snupkg
+TestResults/
+
+.vs/
+.idea/
+*.user
+*.suo
+
+.claude/settings.local.json
