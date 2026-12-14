@@ -1,18 +1,18 @@
 # dataverse-cli
 
-`dv` is a command-line tool for Microsoft Dataverse. It deploys plugins and web resources, and works with solutions and data, from a developer workstation or a CI/CD pipeline.
+`dv` is a command-line tool for Microsoft Dataverse. It works with solutions, tables, columns, choices and records, from a developer workstation or a CI/CD pipeline. Deployment of web resources and plugins is planned.
 
-> **Status:** early development. No release has been published yet. Profiles, sign-in, publishers, solutions, tables, columns, choices and records work; deployment of web resources and plugins is still to come. See the [roadmap](docs/roadmap.md) for what is planned.
+> **Status:** early preview (`0.1.0-alpha.1`). Profiles, sign-in, publishers, solutions, tables, columns, choices and records work. Commands, options and `--json` output may still change in any release until 1.0. `dv` has no app registration of its own yet, so interactive sign-in needs `--client-id` (see [Authentication](#authentication)). See the [roadmap](https://github.com/crm-guys/dataverse-cli/blob/main/docs/roadmap.md) for what is planned.
 
 ## Install
 
-`dv` is distributed as a .NET tool on nuget.org (package `CrmGuys.Dataverse.Cli`). It needs the .NET 10 runtime or later.
+`dv` is distributed as a .NET tool on nuget.org (package `CrmGuys.Dataverse.Cli`). It needs the .NET 10 runtime or later. Until 1.0, every version is a prerelease, which `dotnet tool install` takes only with `--prerelease` or an explicit `--version`.
 
 In a project or pipeline, pin the version in a local tool manifest so every run uses the same build:
 
 ```powershell
 dotnet new tool-manifest
-dotnet tool install CrmGuys.Dataverse.Cli
+dotnet tool install CrmGuys.Dataverse.Cli --version 0.1.0-alpha.1
 ```
 
 Commit `.config/dotnet-tools.json`. A pipeline then restores the pinned version before using it:
@@ -25,7 +25,7 @@ dotnet dv --help
 On a workstation you can install it globally instead:
 
 ```powershell
-dotnet tool install --global CrmGuys.Dataverse.Cli
+dotnet tool install --global CrmGuys.Dataverse.Cli --prerelease
 dv --help
 ```
 
@@ -266,8 +266,8 @@ dotnet tool install --global --add-source ./artifacts CrmGuys.Dataverse.Cli --ve
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md). Report security issues as described in [SECURITY.md](SECURITY.md), not in public issues.
+See [CONTRIBUTING.md](https://github.com/crm-guys/dataverse-cli/blob/main/CONTRIBUTING.md). Report security issues as described in [SECURITY.md](https://github.com/crm-guys/dataverse-cli/blob/main/SECURITY.md), not in public issues.
 
 ## License
 
-[MIT](LICENSE)
+[MIT](https://github.com/crm-guys/dataverse-cli/blob/main/LICENSE)

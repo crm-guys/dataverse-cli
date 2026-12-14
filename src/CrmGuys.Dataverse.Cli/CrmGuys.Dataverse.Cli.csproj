@@ -11,8 +11,8 @@
     <PackAsTool>true</PackAsTool>
     <ToolCommandName>dv</ToolCommandName>
     <PackageId>CrmGuys.Dataverse.Cli</PackageId>
-    <Description>Command-line tool for Microsoft Dataverse: deploy plugins and web resources, and work with solutions and data, from a workstation or a pipeline.</Description>
-    <PackageTags>dataverse;power-platform;dynamics-365;plugins;webresources;cli;alm</PackageTags>
+    <Description>Command-line tool for Microsoft Dataverse: work with solutions, tables, columns, choices and records, from a workstation or a pipeline. Early preview; deployment of web resources and plugins is planned.</Description>
+    <PackageTags>dataverse;power-platform;dynamics-365;cli;alm</PackageTags>
     <PackageReadmeFile>README.md</PackageReadmeFile>
   </PropertyGroup>
 
