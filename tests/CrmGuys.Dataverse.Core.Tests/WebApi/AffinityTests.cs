@@ -60,6 +60,20 @@ public sealed class AffinityTests : IDisposable
     }
 
     [Fact]
+    public async Task Runs_without_a_profile_keep_affinity_apart_from_every_profile()
+    {
+        _api.Handler.Respond(HttpStatusCode.OK, "{}", r => SetCookies(r, "ARRAffinity=env"));
+        await _api.CreateClient(AffinityStore.EnvironmentScope).GetAsync<JsonElement>("WhoAmI", Ct);
+
+        var nextRun = new FakeHttpHandler().Respond(HttpStatusCode.OK, "{}");
+        await _api.CreateClient(AffinityStore.EnvironmentScope, nextRun).GetAsync<JsonElement>("WhoAmI", Ct);
+
+        Assert.Equal("ARRAffinity=env", nextRun.Header(0, "Cookie"));
+        Assert.Null(new AffinityStore(_api.Home).Get("environment", Host));
+        Assert.True(File.Exists(Path.Combine(_api.Home.Path, "affinity", "_environment", Host)));
+    }
+
+    [Fact]
     public async Task Without_a_scope_no_affinity_is_sent_or_kept()
     {
         var firstRun = _api.Handler.Respond(HttpStatusCode.OK, "{}", r => SetCookies(r, "ARRAffinity=abc"));

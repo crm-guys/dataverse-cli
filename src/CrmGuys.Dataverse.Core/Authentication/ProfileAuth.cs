@@ -1,0 +1,38 @@
+namespace CrmGuys.Dataverse.Core.Authentication;
+
+/// <summary>How a profile signs in to its environment.</summary>
+public enum AuthMode
+{
+    /// <summary>A person signs in through the system browser; tokens are kept in MSAL's encrypted cache.</summary>
+    Interactive,
+
+    /// <summary>An app registration signs in with a client secret from <c>DV_CLIENT_SECRET</c>; tokens stay in memory.</summary>
+    ClientSecret,
+}
+
+/// <summary>
+/// How a profile signs in: the mode, the app registration and the tenant, and for interactive
+/// sign-in the account that signed in. Never holds tokens or secrets.
+/// </summary>
+/// <param name="Mode">The sign-in mode.</param>
+/// <param name="ClientId">The client ID of the app registration that tokens are issued to.</param>
+/// <param name="TenantId">The Entra tenant of the environment.</param>
+public sealed record ProfileAuth(AuthMode Mode, Guid ClientId, Guid TenantId)
+{
+    /// <summary>
+    /// Gets the account that signed in interactively, or <see langword="null"/> for client secret
+    /// sign-in and after signing out.
+    /// </summary>
+    public ProfileAccount? Account { get; init; }
+
+    /// <summary>
+    /// Gets a value indicating whether tokens may be cached unencrypted where the platform offers no
+    /// encryption, such as Linux without a keyring. Only ever set by an explicit opt-in.
+    /// </summary>
+    public bool AllowUnencryptedTokenCache { get; init; }
+}
+
+/// <summary>The account that signed in interactively. Identifies the account; holds no tokens.</summary>
+/// <param name="Username">The sign-in name, such as <c>someone@contoso.com</c>.</param>
+/// <param name="HomeAccountId">MSAL's identifier of the account in the token cache.</param>
+public sealed record ProfileAccount(string Username, string HomeAccountId);

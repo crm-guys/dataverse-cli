@@ -1,3 +1,4 @@
+using CrmGuys.Dataverse.Core.Authentication;
 using CrmGuys.Dataverse.Core.Profiles;
 using CrmGuys.Dataverse.Core.Tests.Support;
 
@@ -106,7 +107,7 @@ public sealed class ProfileStoreTests : IDisposable
         Assert.Equal(
             """
             {
-              "version": 1,
+              "version": 2,
               "defaultProfile": "dev",
               "profiles": [
                 {
@@ -123,12 +124,58 @@ public sealed class ProfileStoreTests : IDisposable
             json.ReplaceLineEndings("\n"));
     }
 
+    [Fact]
+    public void Sign_in_settings_round_trip_without_tokens_or_secrets()
+    {
+        var auth = new ProfileAuth(AuthMode.Interactive, ClientIds.SdkSample, new Guid("22222222-2222-2222-2222-222222222222"))
+        {
+            Account = new ProfileAccount("someone@contoso.com", "33333333-3333-3333-3333-333333333333.22222222-2222-2222-2222-222222222222"),
+        };
+        _store.Add(new Profile("dev", Contoso) { Auth = auth });
+
+        var json = File.ReadAllText(_home.ProfilesFile);
+
+        Assert.Equal(auth, _store.Get("dev").Auth);
+        Assert.Contains(
+            """
+                  "auth": {
+                    "mode": "interactive",
+                    "clientId": "51f81489-12ee-4a9e-aaae-a2591f45987d",
+                    "tenantId": "22222222-2222-2222-2222-222222222222",
+                    "account": {
+                      "username": "someone@contoso.com",
+                      "homeAccountId": "33333333-3333-3333-3333-333333333333.22222222-2222-2222-2222-222222222222"
+                    },
+                    "allowUnencryptedTokenCache": false
+                  }
+            """,
+            json.ReplaceLineEndings("\n"),
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_file_of_format_1_reads_as_profiles_that_have_not_signed_in_and_is_rewritten_as_format_2()
+    {
+        Directory.CreateDirectory(_home.Path);
+        File.WriteAllText(
+            _home.ProfilesFile,
+            """{ "version": 1, "defaultProfile": "dev", "profiles": [ { "name": "dev", "environment": "https://contoso.crm4.dynamics.com" } ] }""");
+
+        var profile = _store.Get("dev");
+        _store.Update(profile with { Solution = new ProfileSolution("core", Guid.Empty) });
+
+        Assert.Null(profile.Auth);
+        Assert.Contains("\"version\": 2", File.ReadAllText(_home.ProfilesFile), StringComparison.Ordinal);
+        Assert.Equal("dev", _store.DefaultProfileName);
+    }
+
     [Theory]
     [InlineData("not json")]
     [InlineData("""{ "profiles": [ { "name": "dev", "environment": "http://insecure.example.com" } ] }""")]
     [InlineData("""{ "profiles": [ { "name": "bad name", "environment": "https://contoso.crm4.dynamics.com" } ] }""")]
     [InlineData("""{ "profiles": [ { "name": "a", "environment": "x.com" }, { "name": "A", "environment": "y.com" } ] }""")]
     [InlineData("null")]
+    [InlineData("""{ "profiles": [ { "name": "dev", "environment": "x.com", "auth": { "mode": "password", "clientId": "51f81489-12ee-4a9e-aaae-a2591f45987d", "tenantId": "22222222-2222-2222-2222-222222222222" } } ] }""")]
     public void An_invalid_file_fails_and_is_left_alone(string content)
     {
         Directory.CreateDirectory(_home.Path);
@@ -144,7 +191,7 @@ public sealed class ProfileStoreTests : IDisposable
     public void A_file_from_a_newer_format_fails()
     {
         Directory.CreateDirectory(_home.Path);
-        File.WriteAllText(_home.ProfilesFile, """{ "version": 2, "profiles": [] }""");
+        File.WriteAllText(_home.ProfilesFile, """{ "version": 3, "profiles": [] }""");
 
         var ex = Assert.Throws<ProfileException>(() => _store.List());
 

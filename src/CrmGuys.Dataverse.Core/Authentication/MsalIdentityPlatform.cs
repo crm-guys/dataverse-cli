@@ -1,0 +1,146 @@
+using System.Collections.Concurrent;
+using System.Runtime.CompilerServices;
+using Azure.Core;
+using Microsoft.Identity.Client;
+using Microsoft.Identity.Client.Extensions.Msal;
+
+namespace CrmGuys.Dataverse.Core.Authentication;
+
+/// <summary>
+/// The identity platform through MSAL: the system browser with a loopback redirect to
+/// <c>http://localhost</c>, and MSAL's persistent cache, encrypted with DPAPI on Windows, the
+/// keychain on macOS and the keyring on Linux. Unencrypted only on Linux, and only when allowed.
+/// </summary>
+internal sealed class MsalIdentityPlatform : IIdentityPlatform
+{
+    private const string RedirectUri = "http://localhost";
+    private const string KeychainService = "dv";
+    private const string KeyringSchema = "dv.tokencache";
+
+    private readonly ConcurrentDictionary<CachedApp, Lazy<Task<IPublicClientApplication>>> _publicApps = new();
+    private readonly ConditionalWeakTable<ClientSecretApp, IConfidentialClientApplication> _confidentialApps = [];
+
+    /// <inheritdoc/>
+    public async Task<SignedInAccount> SignInInteractiveAsync(InteractiveSignIn request, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var app = await GetPublicAppAsync(request.App).ConfigureAwait(false);
+        var result = await app.AcquireTokenInteractive(request.Scopes)
+            .WithPrompt(Prompt.SelectAccount)
+            .ExecuteAsync(cancellationToken).ConfigureAwait(false);
+        var signedIn = result.Account.HomeAccountId.Identifier;
+
+        foreach (var other in await app.GetAccountsAsync().ConfigureAwait(false))
+        {
+            if (other.HomeAccountId.Identifier != signedIn)
+            {
+                await app.RemoveAsync(other).ConfigureAwait(false);
+            }
+        }
+
+        if (request.Replaces is { } replaced && replaced.ClientId != request.App.ClientId)
+        {
+            await SignOutAsync(replaced, cancellationToken).ConfigureAwait(false);
+        }
+
+        return new SignedInAccount(result.Account.Username, signedIn);
+    }
+
+    /// <inheritdoc/>
+    public async Task<AccessToken> AcquireTokenSilentAsync(InteractiveSession session, IReadOnlyList<string> scopes, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+        var app = await GetPublicAppAsync(session.App).ConfigureAwait(false);
+        var account = await app.GetAccountAsync(session.HomeAccountId).ConfigureAwait(false)
+            ?? throw new MsalUiRequiredException(MsalError.UserNullError, "The account is not in the token cache.");
+        var result = await app.AcquireTokenSilent(scopes, account).ExecuteAsync(cancellationToken).ConfigureAwait(false);
+        return new AccessToken(result.AccessToken, result.ExpiresOn);
+    }
+
+    /// <inheritdoc/>
+    public async Task<AccessToken> AcquireTokenForClientAsync(ClientSecretApp app, IReadOnlyList<string> scopes, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(app);
+        var client = _confidentialApps.GetValue(app, a => ConfidentialClientApplicationBuilder.Create(a.ClientId.ToString())
+            .WithClientSecret(a.Secret)
+            .WithAuthority(AzureCloudInstance.AzurePublic, a.TenantId)
+            .Build());
+        var result = await client.AcquireTokenForClient(scopes).ExecuteAsync(cancellationToken).ConfigureAwait(false);
+        return new AccessToken(result.AccessToken, result.ExpiresOn);
+    }
+
+    /// <inheritdoc/>
+    public async Task SignOutAsync(CachedApp app, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(app);
+        IPublicClientApplication client;
+        try
+        {
+            client = await GetPublicAppAsync(app).ConfigureAwait(false);
+        }
+        catch (MsalCachePersistenceException)
+        {
+            // a store that cannot be opened here cannot hold tokens written here
+            return;
+        }
+
+        foreach (var account in await client.GetAccountsAsync().ConfigureAwait(false))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            await client.RemoveAsync(account).ConfigureAwait(false);
+        }
+    }
+
+    private static string CacheDirectory => Path.Combine(MsalCacheHelper.UserRootDirectory, ".IdentityService");
+
+    private static async Task<MsalCacheHelper> CreateCacheHelperAsync(TokenCacheOptions cache)
+    {
+        var encrypted = new StorageCreationPropertiesBuilder(cache.Name + ".cache", CacheDirectory)
+            .WithMacKeyChain(KeychainService, cache.Name)
+            .WithLinuxKeyring(
+                KeyringSchema,
+                MsalCacheHelper.LinuxKeyRingDefaultCollection,
+                $"dv token cache ({cache.Name})",
+                new KeyValuePair<string, string>("tool", "dv"),
+                new KeyValuePair<string, string>("cache", cache.Name))
+            .Build();
+        var helper = await MsalCacheHelper.CreateAsync(encrypted).ConfigureAwait(false);
+        try
+        {
+            helper.VerifyPersistence();
+            return helper;
+        }
+        catch (MsalCachePersistenceException) when (cache.AllowUnencrypted && OperatingSystem.IsLinux())
+        {
+            var unencrypted = new StorageCreationPropertiesBuilder(cache.Name + ".unencrypted.cache", CacheDirectory)
+                .WithUnprotectedFile()
+                .Build();
+            return await MsalCacheHelper.CreateAsync(unencrypted).ConfigureAwait(false);
+        }
+    }
+
+    private static async Task<IPublicClientApplication> CreatePublicAppAsync(CachedApp app)
+    {
+        var helper = await CreateCacheHelperAsync(app.Cache).ConfigureAwait(false);
+        var client = PublicClientApplicationBuilder.Create(app.ClientId.ToString())
+            .WithAuthority(AzureCloudInstance.AzurePublic, app.TenantId)
+            .WithRedirectUri(RedirectUri)
+            .Build();
+        helper.RegisterCache(client.UserTokenCache);
+        return client;
+    }
+
+    private async Task<IPublicClientApplication> GetPublicAppAsync(CachedApp app)
+    {
+        var lazy = _publicApps.GetOrAdd(app, key => new Lazy<Task<IPublicClientApplication>>(() => CreatePublicAppAsync(key)));
+        try
+        {
+            return await lazy.Value.ConfigureAwait(false);
+        }
+        catch
+        {
+            _publicApps.TryRemove(new KeyValuePair<CachedApp, Lazy<Task<IPublicClientApplication>>>(app, lazy));
+            throw;
+        }
+    }
+}

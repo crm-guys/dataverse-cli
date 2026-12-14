@@ -1,9 +1,11 @@
+using CrmGuys.Dataverse.Core.Authentication;
+
 namespace CrmGuys.Dataverse.Core.Profiles;
 
 /// <summary>
 /// A named set of defaults for working with one Dataverse environment: the environment itself
-/// and, optionally, the publisher and solution that commands use when none is given. A profile
-/// never holds secrets or tokens.
+/// and, optionally, the publisher and solution that commands use when none is given, and how it
+/// signs in. A profile never holds secrets or tokens.
 /// </summary>
 public sealed record Profile
 {
@@ -30,6 +32,9 @@ public sealed record Profile
 
     /// <summary>Gets the solution used when a command needs one and none is given.</summary>
     public ProfileSolution? Solution { get; init; }
+
+    /// <summary>Gets how the profile signs in, or <see langword="null"/> before its first login.</summary>
+    public ProfileAuth? Auth { get; init; }
 }
 
 /// <summary>The publisher a profile refers to.</summary>

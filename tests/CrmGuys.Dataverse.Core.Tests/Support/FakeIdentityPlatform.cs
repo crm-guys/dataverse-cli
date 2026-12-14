@@ -1,0 +1,66 @@
+using Azure.Core;
+using CrmGuys.Dataverse.Core.Authentication;
+
+namespace CrmGuys.Dataverse.Core.Tests.Support;
+
+/// <summary>
+/// Plays the identity platform without a browser or Entra: sign-ins succeed as a fixed account
+/// unless a failure is set, and every call is recorded.
+/// </summary>
+public sealed class FakeIdentityPlatform : IIdentityPlatform
+{
+    public const string Username = "someone@contoso.com";
+    public const string HomeAccountId = "33333333-3333-3333-3333-333333333333.22222222-2222-2222-2222-222222222222";
+
+    private int _tokens;
+
+    /// <summary>Gets or sets what the next interactive sign-in throws instead of succeeding.</summary>
+    public Exception? SignInFailure { get; set; }
+
+    /// <summary>Gets or sets what silent token requests throw instead of succeeding.</summary>
+    public Exception? SilentFailure { get; set; }
+
+    /// <summary>Gets or sets what client secret token requests throw instead of succeeding.</summary>
+    public Exception? ClientFailure { get; set; }
+
+    public List<InteractiveSignIn> SignIns { get; } = [];
+
+    public List<InteractiveSession> SilentRequests { get; } = [];
+
+    public List<ClientSecretApp> ClientRequests { get; } = [];
+
+    public List<CachedApp> SignOuts { get; } = [];
+
+    public List<string> RequestedScopes { get; } = [];
+
+    public Task<SignedInAccount> SignInInteractiveAsync(InteractiveSignIn request, CancellationToken cancellationToken)
+    {
+        SignIns.Add(request);
+        RequestedScopes.AddRange(request.Scopes);
+        return SignInFailure is { } failure
+            ? Task.FromException<SignedInAccount>(failure)
+            : Task.FromResult(new SignedInAccount(Username, HomeAccountId));
+    }
+
+    public Task<AccessToken> AcquireTokenSilentAsync(InteractiveSession session, IReadOnlyList<string> scopes, CancellationToken cancellationToken)
+    {
+        SilentRequests.Add(session);
+        RequestedScopes.AddRange(scopes);
+        return SilentFailure is { } failure ? Task.FromException<AccessToken>(failure) : Task.FromResult(Token());
+    }
+
+    public Task<AccessToken> AcquireTokenForClientAsync(ClientSecretApp app, IReadOnlyList<string> scopes, CancellationToken cancellationToken)
+    {
+        ClientRequests.Add(app);
+        RequestedScopes.AddRange(scopes);
+        return ClientFailure is { } failure ? Task.FromException<AccessToken>(failure) : Task.FromResult(Token());
+    }
+
+    public Task SignOutAsync(CachedApp app, CancellationToken cancellationToken)
+    {
+        SignOuts.Add(app);
+        return Task.CompletedTask;
+    }
+
+    private AccessToken Token() => new($"token-{Interlocked.Increment(ref _tokens)}", DateTimeOffset.UtcNow.AddHours(1));
+}

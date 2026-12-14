@@ -10,6 +10,12 @@ namespace CrmGuys.Dataverse.Core.WebApi;
 /// </summary>
 public sealed class AffinityStore
 {
+    /// <summary>
+    /// The scope of runs configured by environment variables instead of a profile. It is not a valid
+    /// profile name, so it never shares cookies with a profile.
+    /// </summary>
+    public const string EnvironmentScope = "_environment";
+
     private readonly string _directory;
     private readonly ConcurrentDictionary<string, string?> _cache = new(StringComparer.Ordinal);
 
@@ -22,13 +28,13 @@ public sealed class AffinityStore
     }
 
     /// <summary>Gets the stored cookies for a scope and host.</summary>
-    /// <param name="scope">The scope, normally a profile name.</param>
+    /// <param name="scope">The scope: a profile name or <see cref="EnvironmentScope"/>.</param>
     /// <param name="host">The host the cookies belong to.</param>
     /// <returns>The value of a <c>Cookie</c> header, or <see langword="null"/> when none is stored.</returns>
     public string? Get(string scope, string host) => _cache.GetOrAdd(PathFor(scope, host), Read);
 
     /// <summary>Stores the cookies for a scope and host, replacing earlier ones.</summary>
-    /// <param name="scope">The scope, normally a profile name.</param>
+    /// <param name="scope">The scope: a profile name or <see cref="EnvironmentScope"/>.</param>
     /// <param name="host">The host the cookies belong to.</param>
     /// <param name="cookies">The value of a <c>Cookie</c> header.</param>
     public void Set(string scope, string host, string cookies)
@@ -89,9 +95,14 @@ public sealed class AffinityStore
         return Path.Combine(ScopeDirectory(scope), host.ToLowerInvariant());
     }
 
-    // scopes are profile names, which compare without case; one directory per name on every file system
+    // profile names compare without case; one directory per name on every file system
     private string ScopeDirectory(string scope)
     {
+        if (scope == EnvironmentScope)
+        {
+            return Path.Combine(_directory, EnvironmentScope);
+        }
+
         if (!Profiles.ProfileName.IsValid(scope))
         {
             throw new ArgumentException($"'{scope}' is not a valid affinity scope.", nameof(scope));
