@@ -1,4 +1,5 @@
 using CrmGuys.Dataverse.Core.Authentication;
+using CrmGuys.Dataverse.Core.Labels;
 
 namespace CrmGuys.Dataverse.Core.Profiles;
 
@@ -35,6 +36,25 @@ public sealed record Profile
 
     /// <summary>Gets how the profile signs in, or <see langword="null"/> before its first login.</summary>
     public ProfileAuth? Auth { get; init; }
+
+    /// <summary>
+    /// Gets the language code (LCID) of labels given without one, or <see langword="null"/> to use
+    /// the environment's base language.
+    /// </summary>
+    /// <exception cref="InputException">The value set is not a language code.</exception>
+    public int? Language
+    {
+        get;
+        init
+        {
+            if (value is { } lcid)
+            {
+                LanguageCode.Validate(lcid);
+            }
+
+            field = value;
+        }
+    }
 }
 
 /// <summary>The publisher a profile refers to.</summary>

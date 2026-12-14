@@ -1,4 +1,5 @@
 using System.CommandLine;
+using System.Globalization;
 using CrmGuys.Dataverse.Core;
 using CrmGuys.Dataverse.Core.Authentication;
 
@@ -39,6 +40,7 @@ internal static class StatusCommand
                     output.WriteLine($"Environment:  {profile.Environment}");
                     output.WriteLine($"Publisher:    {publisher}");
                     output.WriteLine($"Solution:     {profile.Solution?.UniqueName ?? "(none)"}");
+                    output.WriteLine($"Language:     {profile.Language?.ToString(CultureInfo.InvariantCulture) ?? "(the environment's base language)"}");
                     output.WriteLine($"Sign-in:      {SignIn(profile.Auth)}");
                 });
         });

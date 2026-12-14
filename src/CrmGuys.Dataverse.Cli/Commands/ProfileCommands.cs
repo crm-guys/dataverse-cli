@@ -1,6 +1,7 @@
 using System.CommandLine;
 using CrmGuys.Dataverse.Core;
 using CrmGuys.Dataverse.Core.Authentication;
+using CrmGuys.Dataverse.Core.Labels;
 using CrmGuys.Dataverse.Core.Profiles;
 using CrmGuys.Dataverse.Core.WebApi;
 
@@ -19,6 +20,7 @@ internal static class ProfileCommands
             List(globals, services),
             CreateCommand(globals, services),
             Use(globals, services),
+            Set(globals, services),
             Delete(globals, services),
         };
 
@@ -79,11 +81,15 @@ internal static class ProfileCommands
         {
             Description = "Make the profile the default. The first profile always becomes the default.",
         };
-        var command = new Command("create", "Create a profile for an environment.") { name, environment, makeDefault };
+        var language = LanguageOptions.ProfileLanguage();
+        var command = new Command("create", "Create a profile for an environment.") { name, environment, makeDefault, language };
         command.SetHandler(globals, services, context =>
         {
             var store = context.Get<ProfileStore>();
-            var profile = new Profile(context.ParseResult.GetRequiredValue(name), context.ParseResult.GetRequiredValue(environment));
+            var profile = new Profile(context.ParseResult.GetRequiredValue(name), context.ParseResult.GetRequiredValue(environment))
+            {
+                Language = context.ParseResult.GetValue(language),
+            };
             var isFirst = store.List().Count == 0;
             store.Add(profile);
             var isDefault = isFirst || context.ParseResult.GetValue(makeDefault);
@@ -157,6 +163,32 @@ internal static class ProfileCommands
             {
                 context.Notice($"Note: {active.SourceDescription} still selects profile '{active.Profile.Name}' here.");
             }
+        });
+        return command;
+    }
+
+    private static Command Set(GlobalOptions globals, IServiceProvider services)
+    {
+        var language = new Option<string>("--language")
+        {
+            Description = "The language code (LCID) of labels given without one, such as 1031; 'base' uses the environment's base language.",
+            HelpName = "lcid|base",
+            Required = true,
+        };
+        var command = new Command("set", "Change settings of the profile in use.") { language };
+        command.SetHandler(globals, services, context =>
+        {
+            var value = context.ParseResult.GetRequiredValue(language);
+            int? lcid = string.Equals(value, LanguageOptions.Base, StringComparison.OrdinalIgnoreCase) ? null : LanguageCode.Parse(value);
+            var resolved = context.RequireProfile();
+            var updated = resolved.Profile with { Language = lcid };
+            context.Get<ProfileStore>().Update(updated);
+
+            context.WriteResult(
+                new { profile = updated },
+                output => output.WriteLine(lcid is { } code
+                    ? $"Profile '{updated.Name}' writes labels without a language code in {code}."
+                    : $"Profile '{updated.Name}' writes labels without a language code in the environment's base language."));
         });
         return command;
     }

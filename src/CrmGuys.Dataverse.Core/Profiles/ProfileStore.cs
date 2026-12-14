@@ -7,11 +7,12 @@ namespace CrmGuys.Dataverse.Core.Profiles;
 /// Stores profiles and the name of the default profile in one JSON file in the dv home. Every
 /// call reads the file and every change rewrites it whole, so separate processes see each other's
 /// changes. Files of format 1, written before profiles could sign in, are read as profiles that
-/// have not signed in; every write uses the current format.
+/// have not signed in; files of format 2, written before profiles had a label language, as
+/// profiles that use the environment's base language. Every write uses the current format.
 /// </summary>
 public sealed class ProfileStore
 {
-    private const int CurrentFormat = 2;
+    private const int CurrentFormat = 3;
 
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
     {

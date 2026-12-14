@@ -186,4 +186,46 @@ public sealed class ProfileCommandTests : IDisposable
 
         Assert.Equal(1, result.ExitCode);
     }
+
+    [Fact]
+    public async Task Create_stores_the_label_language()
+    {
+        var json = (await _dv.RunOkAsync("profile", "create", "dev", "-e", Contoso, "--language", "1031", "--json")).Json();
+
+        Assert.Equal(1031, json.GetProperty("profile").GetProperty("language").GetInt32());
+        Assert.Equal(1031, new ProfileStore(_dv.Home).Get("dev").Language);
+    }
+
+    [Theory]
+    [InlineData("german")]
+    [InlineData("12")]
+    public async Task Create_refuses_an_invalid_language(string language)
+    {
+        var result = await _dv.RunAsync("profile", "create", "dev", "-e", Contoso, "--language", language);
+
+        Assert.Equal(2, result.ExitCode);
+        Assert.Empty(new ProfileStore(_dv.Home).List());
+    }
+
+    [Fact]
+    public async Task Set_changes_the_language_and_base_clears_it()
+    {
+        await _dv.RunOkAsync("profile", "create", "dev", "-e", Contoso);
+
+        await _dv.RunOkAsync("profile", "set", "--language", "1036");
+        Assert.Equal(1036, new ProfileStore(_dv.Home).Get("dev").Language);
+
+        var json = (await _dv.RunOkAsync("profile", "set", "--language", "base", "--json")).Json();
+        Assert.Null(new ProfileStore(_dv.Home).Get("dev").Language);
+        Assert.False(json.GetProperty("profile").TryGetProperty("language", out var language) && language.ValueKind != JsonValueKind.Null);
+    }
+
+    [Fact]
+    public async Task Set_without_a_profile_fails()
+    {
+        var result = await _dv.RunAsync("profile", "set", "--language", "1031", "--json");
+
+        Assert.Equal(1, result.ExitCode);
+        Assert.Equal("profile", result.Json().GetProperty("error").GetProperty("kind").GetString());
+    }
 }

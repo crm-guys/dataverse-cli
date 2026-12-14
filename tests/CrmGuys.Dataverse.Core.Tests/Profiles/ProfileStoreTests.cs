@@ -107,7 +107,7 @@ public sealed class ProfileStoreTests : IDisposable
         Assert.Equal(
             """
             {
-              "version": 2,
+              "version": 3,
               "defaultProfile": "dev",
               "profiles": [
                 {
@@ -154,7 +154,7 @@ public sealed class ProfileStoreTests : IDisposable
     }
 
     [Fact]
-    public void A_file_of_format_1_reads_as_profiles_that_have_not_signed_in_and_is_rewritten_as_format_2()
+    public void A_file_of_format_1_reads_as_profiles_that_have_not_signed_in_and_is_rewritten_as_format_3()
     {
         Directory.CreateDirectory(_home.Path);
         File.WriteAllText(
@@ -165,9 +165,39 @@ public sealed class ProfileStoreTests : IDisposable
         _store.Update(profile with { Solution = new ProfileSolution("core", Guid.Empty) });
 
         Assert.Null(profile.Auth);
-        Assert.Contains("\"version\": 2", File.ReadAllText(_home.ProfilesFile), StringComparison.Ordinal);
+        Assert.Contains("\"version\": 3", File.ReadAllText(_home.ProfilesFile), StringComparison.Ordinal);
         Assert.Equal("dev", _store.DefaultProfileName);
     }
+
+    [Fact]
+    public void A_file_of_format_2_reads_as_profiles_without_a_label_language()
+    {
+        Directory.CreateDirectory(_home.Path);
+        File.WriteAllText(
+            _home.ProfilesFile,
+            """{ "version": 2, "profiles": [ { "name": "dev", "environment": "https://contoso.crm4.dynamics.com", "auth": { "mode": "clientSecret", "clientId": "44444444-4444-4444-4444-444444444444", "tenantId": "22222222-2222-2222-2222-222222222222" } } ] }""");
+
+        var profile = _store.Get("dev");
+
+        Assert.Null(profile.Language);
+        Assert.Equal(AuthMode.ClientSecret, profile.Auth!.Mode);
+    }
+
+    [Fact]
+    public void The_label_language_round_trips()
+    {
+        _store.Add(new Profile("dev", Contoso) { Language = 1031 });
+
+        Assert.Equal(1031, _store.Get("dev").Language);
+        Assert.Contains("\"language\": 1031", File.ReadAllText(_home.ProfilesFile), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    [InlineData(70000)]
+    public void A_profile_refuses_a_number_that_is_no_language_code(int lcid) =>
+        Assert.Throws<InputException>(() => new Profile("dev", Contoso) { Language = lcid });
 
     [Theory]
     [InlineData("not json")]
@@ -175,6 +205,7 @@ public sealed class ProfileStoreTests : IDisposable
     [InlineData("""{ "profiles": [ { "name": "bad name", "environment": "https://contoso.crm4.dynamics.com" } ] }""")]
     [InlineData("""{ "profiles": [ { "name": "a", "environment": "x.com" }, { "name": "A", "environment": "y.com" } ] }""")]
     [InlineData("null")]
+    [InlineData("""{ "profiles": [ { "name": "dev", "environment": "x.com", "language": 12 } ] }""")]
     [InlineData("""{ "profiles": [ { "name": "dev", "environment": "x.com", "auth": { "mode": "password", "clientId": "51f81489-12ee-4a9e-aaae-a2591f45987d", "tenantId": "22222222-2222-2222-2222-222222222222" } } ] }""")]
     public void An_invalid_file_fails_and_is_left_alone(string content)
     {
@@ -191,7 +222,7 @@ public sealed class ProfileStoreTests : IDisposable
     public void A_file_from_a_newer_format_fails()
     {
         Directory.CreateDirectory(_home.Path);
-        File.WriteAllText(_home.ProfilesFile, """{ "version": 3, "profiles": [] }""");
+        File.WriteAllText(_home.ProfilesFile, """{ "version": 4, "profiles": [] }""");
 
         var ex = Assert.Throws<ProfileException>(() => _store.List());
 
