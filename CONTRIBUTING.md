@@ -1,0 +1,56 @@
+# Contributing
+
+Thanks for helping. This guide covers how to propose a change, how to build and test, and how releases work.
+
+## Before you start
+
+- **Open an issue first** for a new command or a behaviour change. Agreeing on the shape before writing code saves everyone a rewrite.
+- **Check the scope.** `dv` is a Dataverse tool. The [roadmap](docs/roadmap.md) lists what is planned and what is deliberately out of scope (for example Azure DevOps, Entra administration, or what `pac` already does well).
+- **Never commit secrets or customer data.** No client secrets, tokens, passwords, environment URLs of real customers, exported records, or customer names, not even in tests, fixtures, examples or commit messages. This repository is public and its history is permanent.
+
+## Workflow
+
+1. Fork the repository, or create a branch if you have write access: `feature/<short-name>` for new work, `bugfix/<short-name>` for fixes.
+2. Make the change with tests (see below).
+3. Commit in coherent steps. Commit titles are short, imperative and lower case, for example `add web resource push command`.
+4. Open a pull request against `main`. CI builds and tests on Linux and Windows; it must pass before merge.
+
+## Build and test
+
+Requires the .NET 10 SDK.
+
+```powershell
+dotnet build
+dotnet test
+```
+
+Run the tool from source:
+
+```powershell
+dotnet run --project src/CrmGuys.Dataverse.Cli -- --help
+```
+
+## Code conventions
+
+- **Layout:** `src/CrmGuys.Dataverse.Core` holds Dataverse logic (authentication, Web API access, deployment). `src/CrmGuys.Dataverse.Cli` holds commands, which parse options, call Core and format output. Commands contain no Dataverse logic of their own.
+- **Tests:** every change to Core comes with unit tests. Code that talks to Dataverse goes through an interface or `HttpMessageHandler` that tests can replace; tests never call a real environment.
+- **Docs:** public and internal types and members get XML documentation describing the contract. Comments explain what the code cannot say itself, nothing else.
+- **Warnings are errors.** Fix the cause rather than suppressing the warning.
+- **Output:** every command supports `--json` for machine-readable output on stdout; human-readable messages go to stderr when `--json` is set.
+
+## Releasing
+
+Maintainers release by pushing a version tag:
+
+```powershell
+git tag v0.1.0
+git push origin v0.1.0
+```
+
+The `release` workflow builds, tests and packs with the version taken from the tag, then publishes to nuget.org with [trusted publishing](https://learn.microsoft.com/en-us/nuget/nuget-org/trusted-publishing), so no API key is stored. A version on nuget.org can be unlisted but never replaced, so check the tag before pushing.
+
+One-time setup, done once by a maintainer:
+
+- On nuget.org, create a trusted publishing policy: owner `crm-guys`, repository `dataverse-cli`, workflow file `release.yml`, environment `release`.
+- In the GitHub repository settings, create the environment `release` with the secret `NUGET_USER` (the nuget.org account or organization name, not an email address). Add required reviewers to get an approval step before each publish.
+- Request [ID prefix reservation](https://learn.microsoft.com/en-us/nuget/nuget-org/id-prefix-reservation) for `CrmGuys` on nuget.org.
