@@ -14,7 +14,7 @@ Ported code is reviewed and reworked as described below, never copied as is: nei
 - **Pipeline first.** Every command runs non-interactively, configured by options and environment variables. Interactive prompts are a convenience on a workstation, never the only way.
 - **Idempotent.** Deploying the same input twice changes nothing the second time. Deployment commands support `--dry-run`, which reports the changes without making them.
 - **Machine-readable.** Every command supports `--json`. Exit codes are reliable: zero means success, anything else means failure.
-- **Secure by default.** See [Authentication](#phase-2-authentication). No telemetry of any kind.
+- **Secure by default.** See [Authentication](#phase-2-authentication-done). No telemetry of any kind.
 - **Generic.** No defaults specific to one company or project: no hard-coded base classes, publisher prefixes or label languages.
 - **Small scope.** `dv` covers what existing tools do not cover well and composes with `pac` for the rest. See [Out of scope](#out-of-scope).
 
@@ -45,7 +45,7 @@ Also taken from the deployment prototype's HTTP gateway:
 - **Server affinity across runs.** Dataverse pins a client to one server with affinity cookies, but each `dv` run is a new process. Without the cookies, consecutive runs can land on different servers, and a write from one run is not always visible to the next (a table created by one command missing for the column added by the next). `dv` keeps the cookies per profile and host and sends them on every call.
 - Its throttling handling, where it improves on the schema prototype's client.
 
-## Phase 2: authentication
+## Phase 2: authentication (done)
 
 Rewritten, not ported. Two modes, chosen explicitly per profile, never guessed:
 
