@@ -1,4 +1,5 @@
-using CrmGuys.Dataverse.Cli.Credentials;
+using CrmGuys.Dataverse.Core;
+using CrmGuys.Dataverse.Core.Authentication;
 using CrmGuys.Dataverse.Core.Profiles;
 using CrmGuys.Dataverse.Core.WebApi;
 using Microsoft.Extensions.DependencyInjection;
@@ -20,8 +21,9 @@ internal static class CliServices
         services.AddSingleton(settings.Home);
         services.AddSingleton<ProfileStore>();
         services.AddSingleton<ProfileResolver>();
+        services.AddSingleton(new EnvironmentVariables(settings.GetEnvironmentVariable));
         services.AddDataverseWebApi(settings.Home);
-        services.AddSingleton<ICredentialProvider, InteractiveCredentialProvider>();
+        services.AddDataverseAuthentication();
         configure?.Invoke(services);
         return services.BuildServiceProvider(new ServiceProviderOptions { ValidateOnBuild = true, ValidateScopes = true });
     }

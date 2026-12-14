@@ -1,4 +1,6 @@
 using System.CommandLine;
+using CrmGuys.Dataverse.Core;
+using CrmGuys.Dataverse.Core.Authentication;
 
 namespace CrmGuys.Dataverse.Cli.Commands;
 
@@ -11,22 +13,45 @@ internal static class StatusCommand
     /// <returns>The command.</returns>
     internal static Command Create(GlobalOptions globals, IServiceProvider services)
     {
-        var command = new Command("status", "Show the profile in use, where it was selected, and its environment, publisher and solution.");
+        var command = new Command(
+            "status",
+            "Show the profile in use, where it was selected, and its environment, publisher, solution and sign-in. Works offline.");
         command.SetHandler(globals, services, context =>
         {
-            var resolved = context.RequireProfile();
-            var profile = resolved.Profile;
+            var target = context.RequireTarget();
+            var resolved = target.Profile;
+            object source = resolved is null ? "environmentVariables" : resolved.Source;
             context.WriteResult(
-                new { profile, source = resolved.Source, localFile = resolved.LocalFilePath },
+                new { profile = resolved?.Profile, source, localFile = resolved?.LocalFilePath, environment = target.Environment },
                 output =>
                 {
+                    if (resolved is null)
+                    {
+                        output.WriteLine($"Profile:      (none; {EnvironmentVariables.EnvironmentUrl} configures this run)");
+                        output.WriteLine($"Environment:  {target.Environment}");
+                        output.WriteLine($"Sign-in:      client secret, app {target.Auth!.ClientId}");
+                        return;
+                    }
+
+                    var profile = resolved.Profile;
                     var publisher = profile.Publisher is { } p ? $"{p.UniqueName} (prefix {p.Prefix})" : "(none)";
                     output.WriteLine($"Profile:      {profile.Name} (selected by {resolved.SourceDescription})");
                     output.WriteLine($"Environment:  {profile.Environment}");
                     output.WriteLine($"Publisher:    {publisher}");
                     output.WriteLine($"Solution:     {profile.Solution?.UniqueName ?? "(none)"}");
+                    output.WriteLine($"Sign-in:      {SignIn(profile.Auth)}");
                 });
         });
         return command;
     }
+
+    private static string SignIn(ProfileAuth? auth) => auth switch
+    {
+        null => "(not signed in yet; see 'dv auth login')",
+        { Mode: AuthMode.ClientSecret } => $"client secret, app {auth.ClientId}",
+        { Account: { } account } => $"interactive, {account.Username} (app {App(auth.ClientId)})",
+        _ => $"interactive, signed out (app {App(auth.ClientId)})",
+    };
+
+    private static string App(Guid clientId) => ClientIds.AliasOf(clientId) ?? clientId.ToString();
 }

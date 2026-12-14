@@ -23,7 +23,7 @@ internal static class PublisherCommands
         var command = new Command("list", "List all publishers.");
         command.SetHandler(globals, services, async (context, cancellationToken) =>
         {
-            var client = await context.ConnectAsync(context.RequireProfile().Profile, cancellationToken).ConfigureAwait(false);
+            var client = context.Connect(context.RequireTarget());
             var publishers = await new PublisherService(client).ListAsync(cancellationToken).ConfigureAwait(false);
 
             context.WriteResult(new { publishers }, output =>
@@ -67,7 +67,7 @@ internal static class PublisherCommands
                 context.ParseResult.GetRequiredValue(prefix),
                 context.ParseResult.GetValue(optionValuePrefix),
                 context.ParseResult.GetValue(description));
-            var client = await context.ConnectAsync(context.RequireProfile().Profile, cancellationToken).ConfigureAwait(false);
+            var client = context.Connect(context.RequireTarget());
             var publisher = await new PublisherService(client).CreateAsync(values, cancellationToken).ConfigureAwait(false);
 
             context.WriteResult(new { publisher }, output =>

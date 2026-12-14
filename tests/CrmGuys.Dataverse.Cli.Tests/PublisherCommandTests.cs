@@ -1,7 +1,7 @@
 using System.Net;
 using System.Text.Json;
-using Azure.Identity;
 using CrmGuys.Dataverse.Core.WebApi;
+using Microsoft.Identity.Client;
 
 namespace CrmGuys.Dataverse.Cli.Tests;
 
@@ -15,6 +15,7 @@ public sealed class PublisherCommandTests : IDisposable
     public PublisherCommandTests()
     {
         _dv.RunOkAsync("profile", "create", "dev", "-e", "https://contoso.crm4.dynamics.com").GetAwaiter().GetResult();
+        _dv.SignInAsync().GetAwaiter().GetResult();
     }
 
     public void Dispose() => _dv.Dispose();
@@ -93,15 +94,45 @@ public sealed class PublisherCommandTests : IDisposable
     }
 
     [Fact]
-    public async Task A_sign_in_failure_exits_with_1_and_sends_nothing()
+    public async Task An_expired_sign_in_exits_with_1_says_how_to_sign_in_again_and_sends_nothing()
     {
-        _dv.Credentials.Failure = new AuthenticationFailedException("The user cancelled the sign-in.");
+        _dv.Identity.SilentFailure = new MsalUiRequiredException("invalid_grant", "AADSTS70043: The refresh token has expired.");
 
         var result = await _dv.RunAsync("publisher", "list", "--json");
 
         Assert.Equal(1, result.ExitCode);
-        Assert.Equal("authentication", result.Json().GetProperty("error").GetProperty("kind").GetString());
+        var error = result.Json().GetProperty("error");
+        Assert.Equal("signInRequired", error.GetProperty("kind").GetString());
+        Assert.Equal("AADSTS70043", error.GetProperty("entraErrorCode").GetString());
+        Assert.EndsWith("Sign in with: dv auth login --profile dev", error.GetProperty("message").GetString(), StringComparison.Ordinal);
         Assert.Empty(_dv.Http.Requests);
+        Assert.Single(_dv.Identity.SignIns);
+    }
+
+    [Fact]
+    public async Task A_profile_that_has_not_signed_in_sends_nothing_and_opens_no_browser()
+    {
+        await _dv.RunOkAsync("profile", "create", "test", "-e", "https://fabrikam.crm.dynamics.com");
+
+        var result = await _dv.RunAsync("publisher", "list", "--profile", "test", "--json");
+
+        Assert.Equal(1, result.ExitCode);
+        Assert.Equal("signInRequired", result.Json().GetProperty("error").GetProperty("kind").GetString());
+        Assert.Empty(_dv.Http.Requests);
+        Assert.Single(_dv.Identity.SignIns);
+    }
+
+    [Fact]
+    public async Task The_token_is_requested_for_the_environment_from_the_profile_s_sign_in()
+    {
+        _dv.Http.Respond(HttpStatusCode.OK, """{ "value": [] }""");
+
+        await _dv.RunOkAsync("publisher", "list");
+
+        Assert.Equal("Bearer token-1", _dv.Http.Requests[0].Header("Authorization"));
+        var session = Assert.Single(_dv.Identity.SilentRequests);
+        Assert.Equal("dv-dev", session.App.Cache.Name);
+        Assert.Equal("https://contoso.crm4.dynamics.com/.default", _dv.Identity.RequestedScopes[^1]);
     }
 
     [Fact]

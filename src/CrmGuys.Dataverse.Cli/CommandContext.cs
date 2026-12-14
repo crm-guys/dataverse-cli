@@ -1,5 +1,6 @@
 using System.CommandLine;
-using CrmGuys.Dataverse.Cli.Credentials;
+using CrmGuys.Dataverse.Core;
+using CrmGuys.Dataverse.Core.Authentication;
 using CrmGuys.Dataverse.Core.Profiles;
 using CrmGuys.Dataverse.Core.WebApi;
 using Microsoft.Extensions.DependencyInjection;
@@ -49,32 +50,42 @@ internal sealed class CommandContext
     /// <summary>Resolves the profile from the command line, environment, working directory and default.</summary>
     /// <returns>The resolved profile, or <see langword="null"/> when nothing selects one.</returns>
     /// <exception cref="ProfileException">A source names a profile that does not exist, or the profiles cannot be read.</exception>
-    internal ResolvedProfile? ResolveProfile()
-    {
-        var settings = Get<CliSettings>();
-        var selection = new ProfileSelection(
-            ParseResult.GetValue(_globals.Profile),
-            settings.GetEnvironmentVariable(ProfileResolver.EnvironmentVariable),
-            settings.WorkingDirectory);
-        return Get<ProfileResolver>().Resolve(selection);
-    }
+    internal ResolvedProfile? ResolveProfile() => Get<ProfileResolver>().Resolve(Selection());
 
-    /// <summary>Resolves the profile and fails when nothing selects one.</summary>
+    /// <summary>
+    /// Resolves the profile and fails when nothing selects one, or when environment variables
+    /// configure the run without a profile.
+    /// </summary>
     /// <returns>The resolved profile.</returns>
     /// <exception cref="ProfileException">No profile is selected, or resolving it failed.</exception>
-    internal ResolvedProfile RequireProfile() =>
-        ResolveProfile() ?? throw new ProfileException(
-            "No profile is selected. Create one with 'dv profile create <name> --environment <url>', "
-            + "or select one with --profile, DV_PROFILE or 'dv profile use'.");
-
-    /// <summary>Creates a Web API client for a profile's environment, signing in first when needed.</summary>
-    /// <param name="profile">The profile.</param>
-    /// <param name="cancellationToken">Cancels signing in.</param>
-    /// <returns>The client, keeping server affinity under the profile's name.</returns>
-    internal async Task<DataverseClient> ConnectAsync(Profile profile, CancellationToken cancellationToken)
+    /// <exception cref="ConfigurationException"><c>DV_ENVIRONMENT_URL</c> configures the run without a profile.</exception>
+    internal ResolvedProfile RequireProfile()
     {
-        var credential = await Get<ICredentialProvider>().GetCredentialAsync(profile, Notice, cancellationToken).ConfigureAwait(false);
-        return Get<DataverseClientFactory>().Create(new DataverseConnection(profile.Environment, credential, profile.Name));
+        if (Get<ConnectionTargetResolver>().UsesEnvironmentVariables)
+        {
+            throw new ConfigurationException(
+                $"This command works on a profile, but {EnvironmentVariables.EnvironmentUrl} configures this run without one.",
+                [EnvironmentVariables.EnvironmentUrl]);
+        }
+
+        return ResolveProfile() ?? throw NoProfile();
+    }
+
+    /// <summary>Resolves what the run connects to: a profile, or the environment variables of a run without one.</summary>
+    /// <returns>The target.</returns>
+    /// <exception cref="ProfileException">No profile is selected, or resolving it failed.</exception>
+    /// <exception cref="ConfigurationException">The environment variables of a run without a profile are incomplete or invalid.</exception>
+    internal ConnectionTarget RequireTarget() => Get<ConnectionTargetResolver>().Resolve(Selection()) ?? throw NoProfile();
+
+    /// <summary>Creates a Web API client for a target. It never opens the browser.</summary>
+    /// <param name="target">The target.</param>
+    /// <returns>The client, keeping server affinity under the target's scope.</returns>
+    /// <exception cref="AuthenticationException">The profile has not signed in, or has signed out.</exception>
+    /// <exception cref="ConfigurationException">A client secret run has no <c>DV_CLIENT_SECRET</c>.</exception>
+    internal DataverseClient Connect(ConnectionTarget target)
+    {
+        var credential = Get<AuthenticationService>().CreateCredential(target);
+        return Get<DataverseClientFactory>().Create(new DataverseConnection(target.Environment, credential, target.AffinityScope));
     }
 
     /// <summary>Writes the result of the command: JSON or text, depending on <c>--json</c>.</summary>
@@ -96,4 +107,19 @@ internal sealed class CommandContext
     /// <summary>Writes a message for people to standard error.</summary>
     /// <param name="message">The message.</param>
     internal void Notice(string message) => Error.WriteLine(message);
+
+    private static ProfileException NoProfile() => new(
+        "No profile is selected. Create one with 'dv profile create <name> --environment <url>', "
+        + "or select one with --profile, DV_PROFILE or 'dv profile use'. "
+        + $"A pipeline can do without a profile by setting {EnvironmentVariables.EnvironmentUrl}, {EnvironmentVariables.TenantId}, "
+        + $"{EnvironmentVariables.ClientId} and {EnvironmentVariables.ClientSecret}.");
+
+    private ProfileSelection Selection()
+    {
+        var settings = Get<CliSettings>();
+        return new ProfileSelection(
+            ParseResult.GetValue(_globals.Profile),
+            settings.GetEnvironmentVariable(ProfileResolver.EnvironmentVariable),
+            settings.WorkingDirectory);
+    }
 }

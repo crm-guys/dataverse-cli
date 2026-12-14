@@ -1,6 +1,7 @@
 using System.CommandLine;
 using System.CommandLine.Parsing;
 using CrmGuys.Dataverse.Core;
+using CrmGuys.Dataverse.Core.Authentication;
 using CrmGuys.Dataverse.Core.Profiles;
 using CrmGuys.Dataverse.Core.Publishers;
 using CrmGuys.Dataverse.Core.Solutions;
@@ -35,7 +36,7 @@ internal static class SolutionCommands
         var command = new Command("list", "List the visible unmanaged solutions.") { includeManaged };
         command.SetHandler(globals, services, async (context, cancellationToken) =>
         {
-            var client = await context.ConnectAsync(context.RequireProfile().Profile, cancellationToken).ConfigureAwait(false);
+            var client = context.Connect(context.RequireTarget());
             var solutions = await new SolutionService(client)
                 .ListAsync(context.ParseResult.GetValue(includeManaged), cancellationToken).ConfigureAwait(false);
 
@@ -74,13 +75,14 @@ internal static class SolutionCommands
         var command = new Command("create", "Create an unmanaged solution.") { uniqueName, displayName, publisher, version, description };
         command.SetHandler(globals, services, async (context, cancellationToken) =>
         {
-            var profile = context.RequireProfile().Profile;
-            var publisherName = context.ParseResult.GetValue(publisher) ?? profile.Publisher?.UniqueName
-                ?? throw new InputException(
-                    $"Profile '{profile.Name}' has no publisher: pass --publisher, or select a solution of the publisher with 'dv solution select'.");
-            var client = await context.ConnectAsync(profile, cancellationToken).ConfigureAwait(false);
+            var target = context.RequireTarget();
+            var publisherName = context.ParseResult.GetValue(publisher) ?? target.Profile?.Profile.Publisher?.UniqueName
+                ?? throw new InputException(target.ProfileName is { } name
+                    ? $"Profile '{name}' has no publisher: pass --publisher, or select a solution of the publisher with 'dv solution select'."
+                    : "Pass --publisher: a run without a profile has no default publisher.");
+            var client = context.Connect(target);
             var owner = await new PublisherService(client).FindAsync(publisherName, cancellationToken).ConfigureAwait(false)
-                ?? throw new DataverseException($"Publisher '{publisherName}' does not exist in {profile.Environment}.");
+                ?? throw new DataverseException($"Publisher '{publisherName}' does not exist in {target.Environment}.");
             var values = new NewSolution(
                 context.ParseResult.GetRequiredValue(uniqueName),
                 context.ParseResult.GetRequiredValue(displayName),
@@ -104,8 +106,9 @@ internal static class SolutionCommands
         var command = new Command("select", "Store a solution and its publisher in the profile, as defaults for later commands.") { uniqueName };
         command.SetHandler(globals, services, async (context, cancellationToken) =>
         {
-            var profile = context.RequireProfile().Profile;
-            var client = await context.ConnectAsync(profile, cancellationToken).ConfigureAwait(false);
+            var resolved = context.RequireProfile();
+            var profile = resolved.Profile;
+            var client = context.Connect(ConnectionTarget.ForProfile(resolved));
             var solution = await new SolutionService(client)
                 .GetAsync(context.ParseResult.GetRequiredValue(uniqueName), cancellationToken).ConfigureAwait(false);
             if (solution.IsManaged)
@@ -133,8 +136,8 @@ internal static class SolutionCommands
         var command = new Command("get", "Show the version of a solution.") { solutionOption };
         command.SetHandler(globals, services, async (context, cancellationToken) =>
         {
-            var (profile, uniqueName) = Target(context, solutionOption);
-            var client = await context.ConnectAsync(profile, cancellationToken).ConfigureAwait(false);
+            var (target, uniqueName) = Target(context, solutionOption);
+            var client = context.Connect(target);
             var solution = await new SolutionService(client).GetAsync(uniqueName, cancellationToken).ConfigureAwait(false);
 
             context.WriteResult(new { uniqueName = solution.UniqueName, version = solution.Version }, output => output.WriteLine(solution.Version));
@@ -153,8 +156,8 @@ internal static class SolutionCommands
         var command = new Command("set", "Set the version of a solution.") { version, solutionOption };
         command.SetHandler(globals, services, async (context, cancellationToken) =>
         {
-            var (profile, uniqueName) = Target(context, solutionOption);
-            var client = await context.ConnectAsync(profile, cancellationToken).ConfigureAwait(false);
+            var (target, uniqueName) = Target(context, solutionOption);
+            var client = context.Connect(target);
             var change = await new SolutionService(client)
                 .SetVersionAsync(uniqueName, context.ParseResult.GetRequiredValue(version), cancellationToken).ConfigureAwait(false);
             WriteChange(context, change);
@@ -174,8 +177,8 @@ internal static class SolutionCommands
         var command = new Command("increment", "Increment the version of a solution.") { part, solutionOption };
         command.SetHandler(globals, services, async (context, cancellationToken) =>
         {
-            var (profile, uniqueName) = Target(context, solutionOption);
-            var client = await context.ConnectAsync(profile, cancellationToken).ConfigureAwait(false);
+            var (target, uniqueName) = Target(context, solutionOption);
+            var client = context.Connect(target);
             var change = await new SolutionService(client)
                 .IncrementVersionAsync(uniqueName, Enum.Parse<SolutionVersionPart>(context.ParseResult.GetRequiredValue(part), ignoreCase: true), cancellationToken).ConfigureAwait(false);
             WriteChange(context, change);
@@ -189,12 +192,14 @@ internal static class SolutionCommands
         HelpName = "unique-name",
     };
 
-    private static (Profile Profile, string UniqueName) Target(CommandContext context, Option<string?> solutionOption)
+    private static (ConnectionTarget Target, string UniqueName) Target(CommandContext context, Option<string?> solutionOption)
     {
-        var profile = context.RequireProfile().Profile;
-        var uniqueName = context.ParseResult.GetValue(solutionOption) ?? profile.Solution?.UniqueName
-            ?? throw new InputException($"Profile '{profile.Name}' has no solution: pass --solution, or select one with 'dv solution select'.");
-        return (profile, uniqueName);
+        var target = context.RequireTarget();
+        var uniqueName = context.ParseResult.GetValue(solutionOption) ?? target.Profile?.Profile.Solution?.UniqueName
+            ?? throw new InputException(target.ProfileName is { } name
+                ? $"Profile '{name}' has no solution: pass --solution, or select one with 'dv solution select'."
+                : "Pass --solution: a run without a profile has no default solution.");
+        return (target, uniqueName);
     }
 
     private static void WriteChange(CommandContext context, SolutionVersionChange change) =>

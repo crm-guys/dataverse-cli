@@ -161,10 +161,12 @@ public sealed class ProfileCommandTests : IDisposable
     }
 
     [Fact]
-    public async Task Delete_forgets_the_affinity_and_signed_in_account_of_the_profile()
+    public async Task Delete_signs_the_profile_out_and_forgets_its_affinity()
     {
         await _dv.RunOkAsync("profile", "create", "dev", "-e", Contoso);
         await _dv.RunOkAsync("profile", "create", "test", "-e", Contoso);
+        await _dv.SignInAsync("dev");
+        await _dv.SignInAsync("test");
         var affinity = new AffinityStore(_dv.Home);
         affinity.Set("dev", "contoso.crm4.dynamics.com", "ARRAffinity=a");
         affinity.Set("test", "contoso.crm4.dynamics.com", "ARRAffinity=b");
@@ -174,7 +176,7 @@ public sealed class ProfileCommandTests : IDisposable
         var fresh = new AffinityStore(_dv.Home);
         Assert.Null(fresh.Get("dev", "contoso.crm4.dynamics.com"));
         Assert.Equal("ARRAffinity=b", fresh.Get("test", "contoso.crm4.dynamics.com"));
-        Assert.Equal(["dev"], _dv.Credentials.Forgotten);
+        Assert.Equal("dv-dev", Assert.Single(_dv.Identity.SignOuts).Cache.Name);
     }
 
     [Fact]

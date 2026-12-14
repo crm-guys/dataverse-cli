@@ -14,6 +14,7 @@ public sealed class SolutionCommandTests : IDisposable
     public SolutionCommandTests()
     {
         _dv.RunOkAsync("profile", "create", "dev", "-e", "https://contoso.crm4.dynamics.com").GetAwaiter().GetResult();
+        _dv.SignInAsync().GetAwaiter().GetResult();
     }
 
     public void Dispose() => _dv.Dispose();

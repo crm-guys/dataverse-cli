@@ -1,6 +1,6 @@
 using System.CommandLine;
-using CrmGuys.Dataverse.Cli.Credentials;
 using CrmGuys.Dataverse.Core;
+using CrmGuys.Dataverse.Core.Authentication;
 using CrmGuys.Dataverse.Core.Profiles;
 using CrmGuys.Dataverse.Core.WebApi;
 
@@ -164,14 +164,14 @@ internal static class ProfileCommands
     private static Command Delete(GlobalOptions globals, IServiceProvider services)
     {
         var name = new Argument<string>("name") { Description = "The profile to delete." };
-        var command = new Command("delete", "Delete a profile.") { name };
-        command.SetHandler(globals, services, context =>
+        var command = new Command("delete", "Delete a profile, after signing it out.") { name };
+        command.SetHandler(globals, services, async (context, cancellationToken) =>
         {
             var store = context.Get<ProfileStore>();
             var profile = store.Get(context.ParseResult.GetRequiredValue(name));
             var wasDefault = ProfileName.Comparer.Equals(store.DefaultProfileName, profile.Name);
             context.Get<AffinityStore>().Remove(profile.Name);
-            context.Get<ICredentialProvider>().Forget(profile.Name);
+            await context.Get<AuthenticationService>().ForgetAsync(profile, cancellationToken).ConfigureAwait(false);
             store.Remove(profile.Name);
 
             context.WriteResult(

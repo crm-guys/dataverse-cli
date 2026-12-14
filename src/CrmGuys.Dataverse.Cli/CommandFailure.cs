@@ -1,5 +1,5 @@
-using Azure.Identity;
 using CrmGuys.Dataverse.Core;
+using CrmGuys.Dataverse.Core.Authentication;
 using CrmGuys.Dataverse.Core.Profiles;
 using CrmGuys.Dataverse.Core.WebApi;
 
@@ -17,6 +17,9 @@ internal sealed record CommandFailure(string Kind, string Message, int ExitCode)
     /// <summary>Gets the Dataverse error code of a failed request, if the failure is one and Dataverse sent a code.</summary>
     internal string? Code { get; init; }
 
+    /// <summary>Gets further properties of the JSON error object, such as the admin consent URL of a missing approval.</summary>
+    internal IReadOnlyDictionary<string, object?> Details { get; init; } = new Dictionary<string, object?>();
+
     /// <summary>Gets a value indicating whether the failure is a defect in dv rather than an expected error.</summary>
     internal bool Unexpected => Kind == "unexpected";
 
@@ -26,14 +29,17 @@ internal sealed record CommandFailure(string Kind, string Message, int ExitCode)
     internal static CommandFailure From(Exception exception) => exception switch
     {
         InputException => Usage(exception.Message),
+        ConfigurationException configuration => new("configuration", configuration.Message, ExitCodes.Usage)
+        {
+            Details = new Dictionary<string, object?> { ["variables"] = configuration.Variables },
+        },
         ProfileException => new("profile", exception.Message, ExitCodes.Failure),
         DataverseException dataverse => new("dataverse", dataverse.Message, ExitCodes.Failure)
         {
             Status = (int?)dataverse.StatusCode,
             Code = dataverse.ErrorCode,
         },
-        AuthenticationFailedException or CredentialUnavailableException =>
-            new("authentication", $"Sign-in failed: {exception.Message}", ExitCodes.Failure),
+        AuthenticationException authentication => Authentication(authentication),
         _ => new("unexpected", $"{exception.GetType().Name}: {exception.Message}", ExitCodes.Failure),
     };
 
@@ -41,6 +47,12 @@ internal sealed record CommandFailure(string Kind, string Message, int ExitCode)
     /// <param name="message">What is wrong.</param>
     /// <returns>The report.</returns>
     internal static CommandFailure Usage(string message) => new("usage", message, ExitCodes.Usage);
+
+    /// <summary>Gets the command that signs a profile in with the Dataverse SDK sample's app.</summary>
+    /// <param name="profileName">The profile, or <see langword="null"/> for the profile selected as usual.</param>
+    /// <returns>The command line.</returns>
+    internal static string SdkSampleLoginCommand(string? profileName) =>
+        $"{LoginCommand(profileName)} --client-id {ClientIds.SdkSampleAlias}";
 
     /// <summary>Writes the failure: the message to standard error, and with <c>--json</c> the error document to standard output.</summary>
     /// <param name="output">Standard output.</param>
@@ -58,7 +70,63 @@ internal sealed record CommandFailure(string Kind, string Message, int ExitCode)
 
         if (json)
         {
-            CliJson.Write(output, new { error = new { kind = Kind, message = Message, status = Status, code = Code } });
+            var document = new Dictionary<string, object?> { ["kind"] = Kind, ["message"] = Message, ["status"] = Status, ["code"] = Code };
+            foreach (var (name, value) in Details)
+            {
+                document[name] = value;
+            }
+
+            CliJson.Write(output, new { error = document });
+        }
+    }
+
+    private static string LoginCommand(string? profileName) =>
+        profileName is null ? "dv auth login" : $"dv auth login --profile {profileName}";
+
+    private static CommandFailure Authentication(AuthenticationException exception)
+    {
+        var details = new Dictionary<string, object?>();
+        if (exception.EntraErrorCode is { } entraCode)
+        {
+            details["entraErrorCode"] = entraCode;
+        }
+
+        switch (exception.Reason)
+        {
+            case AuthenticationFailure.ApprovalRequired when exception.Approval is { } approval:
+                var login = approval.SdkSampleIsAlternative ? SdkSampleLoginCommand(exception.ProfileName) : null;
+                details["tenantId"] = approval.TenantId;
+                details["clientId"] = approval.ClientId;
+                details["adminConsentUrl"] = approval.AdminConsentUrl;
+                details["loginCommand"] = login;
+                var message = $"{exception.Message}\n"
+                    + $"An admin of the tenant can approve the app once for every user:\n  {approval.AdminConsentUrl}";
+                if (login is not null)
+                {
+                    message += $"\nOr sign in with the app of Microsoft's Dataverse SDK sample instead:\n  {login}";
+                }
+
+                return new("approvalRequired", message, ExitCodes.Failure) { Details = details };
+            case AuthenticationFailure.SignInCancelled:
+                return new("signInCancelled", exception.Message, ExitCodes.Failure) { Details = details };
+            case AuthenticationFailure.SignInRequired:
+                return new("signInRequired", $"{exception.Message} Sign in with: {LoginCommand(exception.ProfileName)}", ExitCodes.Failure)
+                {
+                    Details = details,
+                };
+            case AuthenticationFailure.TokenCacheUnavailable:
+                return new(
+                    "tokenCacheUnavailable",
+                    $"{exception.Message} Make a keyring available (libsecret), or keep tokens unencrypted with: "
+                        + $"{LoginCommand(exception.ProfileName)} --allow-unencrypted-token-cache",
+                    ExitCodes.Failure)
+                {
+                    Details = details,
+                };
+            case AuthenticationFailure.TenantNotFound:
+                return new("authentication", $"{exception.Message} Pass the tenant with --tenant <tenant-id>.", ExitCodes.Failure) { Details = details };
+            default:
+                return new("authentication", exception.Message, ExitCodes.Failure) { Details = details };
         }
     }
 }
