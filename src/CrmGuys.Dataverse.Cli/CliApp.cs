@@ -50,6 +50,7 @@ internal static class CliApp
         var root = new RootCommand(
             "Command-line tool for Microsoft Dataverse: deploy plugins and web resources, and work with solutions and data.")
         {
+            InitCommand.Create(globals, services),
             ProfileCommands.Create(globals, services),
             StatusCommand.Create(globals, services),
             AuthCommands.Create(globals, services),
