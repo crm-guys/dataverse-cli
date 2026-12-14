@@ -155,6 +155,29 @@ public sealed class AuthCommandTests : IDisposable
         var error = result.Json().GetProperty("error");
         Assert.Equal("configuration", error.GetProperty("kind").GetString());
         Assert.Equal(["DV_CLIENT_SECRET"], error.GetProperty("variables").EnumerateArray().Select(v => v.GetString()));
+        Assert.Contains("no command-line option for the secret", error.GetProperty("message").GetString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Client_secret_login_names_the_app_once()
+    {
+        _dv.EnvironmentVariables["DV_CLIENT_SECRET"] = Secret;
+
+        var output = (await _dv.RunOkAsync("auth", "login", "--mode", "client-secret", "--client-id", OwnApp, "--tenant", DvHarness.Tenant)).Output;
+
+        Assert.Equal(
+            $"Signed in profile 'dev' to https://contoso.crm4.dynamics.com as app {OwnApp} (tenant {DvHarness.Tenant}).",
+            output.TrimEnd());
+    }
+
+    [Fact]
+    public async Task Interactive_login_names_the_account_and_the_app()
+    {
+        var output = (await _dv.SignInAsync()).Output;
+
+        Assert.Equal(
+            $"Signed in profile 'dev' to https://contoso.crm4.dynamics.com as someone@contoso.com (tenant {DvHarness.Tenant}, app {SdkSample} (sdk-sample)).",
+            output.TrimEnd());
     }
 
     [Theory]

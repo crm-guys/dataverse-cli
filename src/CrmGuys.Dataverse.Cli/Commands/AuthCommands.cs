@@ -94,7 +94,9 @@ internal static class AuthCommands
             context.WriteResult(
                 new { profile = updated.Name, environment = updated.Environment, auth = result },
                 output => output.WriteLine(
-                    $"Signed in profile '{updated.Name}' to {updated.Environment} as {result.Account ?? $"app {result.App}"} (tenant {result.TenantId}, app {result.App})."));
+                    result.Account is { } account
+                        ? $"Signed in profile '{updated.Name}' to {updated.Environment} as {account} (tenant {result.TenantId}, app {result.App})."
+                        : $"Signed in profile '{updated.Name}' to {updated.Environment} as app {result.App} (tenant {result.TenantId})."));
         });
         return command;
     }

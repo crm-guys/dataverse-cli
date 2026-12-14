@@ -215,7 +215,8 @@ public sealed class AuthenticationService
 
     private string RequireSecret() =>
         _variables.Get(EnvironmentVariables.ClientSecret) ?? throw new ConfigurationException(
-            $"Client secret sign-in reads the secret from {EnvironmentVariables.ClientSecret}, which is not set.",
+            $"Client secret sign-in reads the secret from {EnvironmentVariables.ClientSecret}, which is not set. "
+            + "Set it from your secret store; there is no command-line option for the secret, because command lines end up in logs and process lists.",
             [EnvironmentVariables.ClientSecret]);
 
     private sealed class PlatformCredential : TokenCredential
