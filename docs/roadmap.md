@@ -47,29 +47,67 @@ Also taken from the deployment prototype's HTTP gateway:
 
 ## Phase 2: authentication
 
-Rewritten, not ported. Built on `Azure.Identity`, with the credential chosen explicitly per profile or by environment variable, never guessed:
+Rewritten, not ported. Two modes, chosen explicitly per profile, never guessed:
 
-| Mode | For | Credential |
-|---|---|---|
-| Interactive browser | Workstations | `InteractiveBrowserCredential` |
-| Device code | Headless sessions, SSH | `DeviceCodeCredential` |
-| Azure CLI | Reusing `az login`, Azure DevOps `AzureCLI@2` task | `AzureCliCredential` |
-| Workload identity federation (Azure DevOps) | Pipelines with a federated service connection | `AzurePipelinesCredential` |
-| Workload identity federation (GitHub Actions) | Workflows with OIDC | `ClientAssertionCredential` |
-| Managed identity | Self-hosted agents running in Azure | `ManagedIdentityCredential` |
-| Client certificate | Pipelines without federation | `ClientCertificateCredential` |
-| Client secret | Pipelines without federation | `ClientSecretCredential` |
+| Mode | For | Identity in the token | Client app |
+|---|---|---|---|
+| Interactive | People on a workstation | The signed-in Entra user, acting with their own Dataverse security roles | `dv`'s app registration by default |
+| Client secret | Pipelines | The customer's app registration, as a Dataverse application user | The same app registration |
 
 Commands: `dv auth login|logout|status`.
 
-Rules:
+### Interactive login
 
-- **Tokens** are cached only in MSAL's encrypted persistent cache. `dv` writes no token files of its own. Where the platform offers no encryption (Linux without a keyring), `dv` does not persist tokens unless the user explicitly opts in.
-- **Secrets** (client secrets, certificate passwords) come from environment variables or the pipeline's secret store. `dv` never writes them to disk, and profiles never contain them.
-- **Own app registration.** `dv` signs in with its own multi-tenant public client app registration, which a customer's admin can review and consent to. Customers who require their own registration pass `--client-id`. `dv` never borrows the client ID of another application (such as the Azure CLI's).
+- Signs in through the system browser (MSAL, loopback redirect to `http://localhost`).
+- **Client app.** Entra issues every token to an application, also when a person signs in. By default `dv` uses its own multi-tenant public client app registration, with the single delegated permission Dynamics CRM `user_impersonation`, so sign-ins appear as `dv` in customers' sign-in logs. A customer's admin approves it once per tenant; the approval covers every user and every environment in that tenant.
+- **Other apps.** `--client-id <guid>` signs in with another app registration, for example the customer's own. `--client-id sdk-sample` uses the client ID that Microsoft's Dataverse SDK falls back to when none is given (`51f81489-12ee-4a9e-aaae-a2591f45987d`), for tenants that have not approved `dv`'s app yet.
+- The client ID is stored in the profile, so token refresh and later commands use the same app. Switching apps means signing in again.
+- **Missing approval.** When Entra reports that the tenant has not approved `dv`'s app, `dv` stops. It never switches to another app on its own. It prints both ways out, every value filled in: the admin consent URL for that tenant (`https://login.microsoftonline.com/<tenant-id>/adminconsent?client_id=<dv-client-id>`), and the login command with `--client-id sdk-sample`.
+
+### Client secret
+
+- For pipelines, using the customer's app registration with a Dataverse application user. The client ID must be that app's own, so `sdk-sample` and other aliases are refused.
+- The secret comes from the environment variable `DV_CLIENT_SECRET`, set from the pipeline's secret store. `dv` does not accept it as a command-line option, where it would end up in logs and process lists.
+- A pipeline needs no profile: `DV_ENVIRONMENT_URL`, `DV_TENANT_ID`, `DV_CLIENT_ID` and `DV_CLIENT_SECRET` configure a run completely.
+
+### Rules
+
+- **Tokens** from interactive login are cached only in MSAL's encrypted persistent cache; `dv` writes no token files of its own. Where the platform offers no encryption (Linux without a keyring), `dv` does not persist tokens unless the user explicitly opts in. Client secret runs keep tokens in memory only.
+- **Secrets** are never written to disk by `dv`, and profiles never contain them.
+- **Always an explicit client ID.** `Azure.Identity`'s interactive credential falls back to the Azure CLI's client ID when none is set; `dv` always sets one.
 - **No MFA shortcuts.** `dv` does not store MFA seeds, generate one-time codes, or renew sign-ins to outlast the tenant's session policies.
 
-## Phase 3: plugin deployment
+## Phase 3: web resource deployment
+
+Ported from the deployment prototype's web resource push:
+
+- Create or update a web resource, deriving its type from the file extension; skip files whose content is unchanged.
+- Treat a script and its localization files as one bundle: sibling `<name>.<LCID>.resx` files are pushed along with the script and wired into its dependency XML. A script that declares a localization resource without the RESX files is an error, not a warning.
+- Additional dependencies with `--depends-on`; add the web resources to the profile's solution.
+
+Changes while porting:
+
+- **Folder deployment:** map a local folder to a name prefix (for example `dist/` to `cg_/`) and deploy all changed files in one run, publishing once at the end.
+- An optional mapping file in the repository for projects whose layout does not follow the folder convention.
+- Delete web resources that no longer exist locally only with an explicit `--prune`.
+
+Commands: `dv webresource deploy|list|get|delete`.
+
+## Phase 4: first release
+
+`0.1.0-preview.1`, with phases 1 to 3.
+
+- **Compatibility contract:** command names, options, the shape of `--json` output and exit codes. Preview releases may still change them, and the release notes call out every change. From 1.0, changes follow semantic versioning.
+- **Integration tests:** a Dataverse environment owned by the project, never a customer's, with fixtures such as a sample web resource folder. A CI job runs the tests against it on `main` and before each release, not for pull requests from forks.
+- **Real use first:** replace an existing web resource deployment (spkl or Daxif) in one real project's pipeline, in both Azure DevOps and GitHub Actions, installing `dv` with `dotnet tool restore`.
+- **Security review** of all ported code: token and secret handling, and no customer names or URLs in code, tests or history.
+- **Documentation:** README with usage and an authentication overview, without the early-development notice; pipeline guides for Azure DevOps and GitHub Actions; a guide for customer admins on approving `dv`'s app; release notes on GitHub Releases.
+- **Repository:** a package icon; `main` protected (CI must pass, pull requests need a review); private vulnerability reporting turned on.
+- **Publish:** push the tag, approve the run in the `release` environment, check the package page on nuget.org, then install from nuget.org in a real pipeline.
+
+## Phase 5: plugin deployment
+
+After the first release.
 
 Ported from the deployment prototype's plugin sync:
 
@@ -86,23 +124,7 @@ Changes while porting:
 
 Commands: `dv plugin deploy`, `dv plugin list`; reading plugin trace logs (`dv plugin trace`) is ported too.
 
-## Phase 4: web resource deployment
-
-Ported from the deployment prototype's web resource push:
-
-- Create or update a web resource, deriving its type from the file extension; skip files whose content is unchanged.
-- Treat a script and its localization files as one bundle: sibling `<name>.<LCID>.resx` files are pushed along with the script and wired into its dependency XML. A script that declares a localization resource without the RESX files is an error, not a warning.
-- Additional dependencies with `--depends-on`; add the web resources to the profile's solution.
-
-Changes while porting:
-
-- **Folder deployment:** map a local folder to a name prefix (for example `dist/` to `cg_/`) and deploy all changed files in one run, publishing once at the end.
-- An optional mapping file in the repository for projects whose layout does not follow the folder convention.
-- Delete web resources that no longer exist locally only with an explicit `--prune`.
-
-Commands: `dv webresource deploy|list|get|delete`.
-
-## Phase 5: schema and data commands
+## Phase 6: schema and data commands
 
 Ported from the schema prototype, after deployment because deployment is what the replaced tools did:
 
@@ -114,10 +136,10 @@ Changes while porting:
 - Labels in any set of languages (by LCID) instead of a fixed English and German pair.
 - Schema name rules (lower case, publisher prefix) enforced in `Core`, not only in the CLI.
 
-## Phase 6: releases and documentation
+## Later
 
-- First preview release once phases 1 to 4 are done; schema and data commands follow in a later release.
-- Pipeline guides with complete examples for Azure DevOps (federated service connection, `dotnet tool restore`) and GitHub Actions (OIDC).
+- **More sign-in options:** workload identity federation for Azure DevOps service connections and GitHub Actions (no secret to rotate), certificates, managed identity, and device code for sessions without a browser.
+- **Publisher verification** of `dv`'s app registration, which removes the "unverified" label from the approval prompt.
 - Self-contained single-file executables on GitHub Releases for machines without the .NET SDK.
 - An agent skill (for Claude Code and similar tools) that describes the commands, adapted from the schema prototype's skill.
 
@@ -131,5 +153,4 @@ Changes while porting:
 
 ## Open decisions
 
-- **Plugin registration contract:** source-only attributes, a manifest file, or both (see phase 3).
-- **App registration:** which tenant owns `dv`'s multi-tenant app registration, and getting it publisher-verified.
+- **Plugin registration contract:** source-only attributes, a manifest file, or both (see phase 5).
