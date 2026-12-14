@@ -59,7 +59,7 @@ Commands: `dv auth login|logout|status`.
 ### Interactive login
 
 - Signs in through the system browser (MSAL, loopback redirect to `http://localhost`).
-- **Client app.** Entra issues every token to an application, also when a person signs in. By default `dv` uses its own multi-tenant public client app registration, with the single delegated permission Dynamics CRM `user_impersonation`, so sign-ins appear as `dv` in customers' sign-in logs. A customer's admin approves it once per tenant; the approval covers every user and every environment in that tenant.
+- **Client app.** Entra issues every token to an application, also when a person signs in. By default `dv` uses its own multi-tenant public client app registration, with the single delegated permission Dynamics CRM `user_impersonation`, so sign-ins appear as `dv` in customers' sign-in logs. A customer's admin approves it once per tenant; the approval covers every user and every environment in that tenant. Until that app registration exists (see [phase 4](#phase-4-first-release)), development signs in with `--client-id sdk-sample`.
 - **Other apps.** `--client-id <guid>` signs in with another app registration, for example the customer's own. `--client-id sdk-sample` uses the client ID that Microsoft's Dataverse SDK falls back to when none is given (`51f81489-12ee-4a9e-aaae-a2591f45987d`), for tenants that have not approved `dv`'s app yet.
 - The client ID is stored in the profile, so token refresh and later commands use the same app. Switching apps means signing in again.
 - **Missing approval.** When Entra reports that the tenant has not approved `dv`'s app, `dv` stops. It never switches to another app on its own. It prints both ways out, every value filled in: the admin consent URL for that tenant (`https://login.microsoftonline.com/<tenant-id>/adminconsent?client_id=<dv-client-id>`), and the login command with `--client-id sdk-sample`.
@@ -98,6 +98,8 @@ Commands: `dv webresource deploy|list|get|delete`.
 `0.1.0-preview.1`, with phases 1 to 3.
 
 - **Compatibility contract:** command names, options, the shape of `--json` output and exit codes. Preview releases may still change them, and the release notes call out every change. From 1.0, changes follow semantic versioning.
+- **Own app registration:** create a dedicated `crm-guys` Entra tenant, register `dv`'s multi-tenant app there (public client, redirect URI `http://localhost`, delegated Dynamics CRM `user_impersonation`, no secret, at least two owners), and make its client ID the default. The tenant must exist before the release: an app cannot move to another tenant later, and a new client ID would make every customer approve again.
+- **Approval flow tested from a second tenant:** sign in against a Dataverse environment in a tenant other than the app's own, to check the missing-approval error, the admin consent URL and `--client-id sdk-sample` as a customer sees them.
 - **Integration tests:** a Dataverse environment owned by the project, never a customer's, with fixtures such as a sample web resource folder. A CI job runs the tests against it on `main` and before each release, not for pull requests from forks.
 - **Real use first:** replace an existing web resource deployment (spkl or Daxif) in one real project's pipeline, in both Azure DevOps and GitHub Actions, installing `dv` with `dotnet tool restore`.
 - **Security review** of all ported code: token and secret handling, and no customer names or URLs in code, tests or history.
