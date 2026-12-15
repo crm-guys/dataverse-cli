@@ -3,7 +3,8 @@ name: dataverse
 description: >
   Microsoft Dataverse through the dv CLI. Use when creating or changing tables, columns or
   choices; managing publishers, solutions, solution versions, profiles or sign-in; querying,
-  creating or updating records; or scripting dv in a pipeline.
+  creating or updating records; scripting dv in a pipeline; or reporting a dv bug or missing
+  feature.
 ---
 
 # Dataverse with `dv`
@@ -107,4 +108,21 @@ Exit code 2 means the command line or an environment variable is invalid and not
 | `authentication` | Entra refused the sign-in; report `entraErrorCode` and the message |
 | `dataverse` | Report `status`, `code` and the message. 403: the user lacks the security role for the change |
 
-When `dv` fails in a way none of these explain (a crash, a wrong result, an error contradicting its own `--help`), offer to draft an issue for https://github.com/crm-guys/dataverse-cli/issues with the `dv --version`, the command, the expected and the actual result. The repository is public: replace environment URLs, tenant and client IDs, names and record data with placeholders before showing the draft. A security problem, such as a token or secret written where it should not be, goes to a private report instead: the repository's Security tab, "Report a vulnerability".
+## Bugs and missing features
+
+A **bug** is `dv` failing in a way the errors above do not explain: a crash, a wrong result, an error contradicting its own `--help`.
+
+A **missing feature** is a task `dv` has no command or option for. Before calling it missing:
+
+1. Update a global install (see Installing) and check `dv --help` and the closest command's `--help` again.
+2. Read the roadmap, https://github.com/crm-guys/dataverse-cli/blob/main/docs/roadmap.md. Planned: tell the user in which phase. Out of scope: tell the user, name the tool the roadmap points to, and draft no issue.
+3. Finish the task another way where there is one (`pac`, the maker portal, `dv record` against the Web API) and call it a workaround.
+
+For either, offer to draft an issue. When `gh` is installed, look for an existing one first: `gh issue list --repo crm-guys/dataverse-cli --state all --search "<keywords>"`; a match gets a link and, if the user wants, a comment draft instead. Draft it field by field in the issue form:
+
+| Kind | Form | Filed at |
+|---|---|---|
+| Bug | https://github.com/crm-guys/dataverse-cli/blob/main/.github/ISSUE_TEMPLATE/bug.yml | https://github.com/crm-guys/dataverse-cli/issues/new?template=bug.yml |
+| Feature | https://github.com/crm-guys/dataverse-cli/blob/main/.github/ISSUE_TEMPLATE/feature.yml | https://github.com/crm-guys/dataverse-cli/issues/new?template=feature.yml |
+
+The repository is public: replace environment URLs, tenant and client IDs, names and record data with placeholders before showing the draft. The user files the issue. A security problem, such as a token or secret written where it should not be, goes to a private report instead: https://github.com/crm-guys/dataverse-cli/security/advisories/new
