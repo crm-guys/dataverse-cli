@@ -6,7 +6,43 @@
 
 ## Install
 
-`dv` is distributed as a .NET tool on nuget.org (package `CrmGuys.Dataverse.Cli`). It needs the .NET 10 runtime or later. Until 1.0, every version is a prerelease, which `dotnet tool install` takes only with `--prerelease` or an explicit `--version`.
+### With Claude Code
+
+The `dataverse` plugin for [Claude Code](https://code.claude.com/docs) teaches Claude to work with `dv`, and Claude installs `dv` itself the first time you ask for Dataverse work. All you need is the .NET 10 SDK. This repository is the plugin's marketplace.
+
+Add this to your Claude Code settings, `~/.claude/settings.json`:
+
+```json
+{
+  "extraKnownMarketplaces": {
+    "dataverse-cli": {
+      "source": { "source": "github", "repo": "crm-guys/dataverse-cli" },
+      "autoUpdate": true
+    }
+  },
+  "enabledPlugins": {
+    "dataverse@dataverse-cli": true
+  }
+}
+```
+
+Claude Code downloads the plugin in the background during your next session; if `/dataverse:dataverse` is not there yet, run `/reload-plugins` or start a new session. Every commit to `main` is a new version of the plugin, and with `autoUpdate` Claude Code fetches it during a session; it takes effect in the next session, or after `/reload-plugins`. Claude updates a global install of `dv` to the latest release when it first uses it in a session. A version pinned in a project's tool manifest stays as the project pinned it.
+
+To install everyone in an organization, put the same JSON in the organization's managed settings: on claude.ai under Organization settings → Claude Code → Managed settings, or in a `managed-settings.json` file. Managed settings also keep auto-update from being turned off.
+
+Installing from within Claude Code works too, but leaves auto-update off, which Claude Code does for every marketplace outside Anthropic's own:
+
+```text
+/plugin install dataverse --marketplace crm-guys/dataverse-cli
+```
+
+Then turn on auto-update under `/plugin` → Marketplaces → `dataverse-cli`; otherwise the plugin stays at the version you installed. Claude Code before 2.1.275 takes two commands: `/plugin marketplace add crm-guys/dataverse-cli`, then `/plugin install dataverse@dataverse-cli`.
+
+Claude uses the skill whenever you ask for Dataverse work, in every project; `/dataverse:dataverse` invokes it directly. It checks the profile and sign-in first, builds schema names from the publisher's prefix, stays out of the default publisher and solution, and shows every change before it runs.
+
+### Manually
+
+`dv` is distributed as a .NET tool on nuget.org (package `CrmGuys.Dataverse.Cli`). Installing it needs the .NET SDK; running it needs the .NET 10 runtime or later. Until 1.0, every version is a prerelease, which `dotnet tool install` takes only with `--prerelease` or an explicit `--version`.
 
 In a project or pipeline, pin the version in a local tool manifest so every run uses the same build:
 
@@ -247,41 +283,6 @@ Requests that Dataverse throttles (HTTP 429) are retried after the `Retry-After`
 | `affinity/<profile>/<host>` | Dataverse's server affinity cookies, so consecutive runs reach the same server and see each other's changes; runs without a profile use `affinity/_environment/<host>` |
 
 Tokens are not kept in `.dv`. MSAL keeps them per profile, named `dv-<profile>`: on Windows in `%LOCALAPPDATA%\.IdentityService`, encrypted with DPAPI; on macOS in the keychain; on Linux in the keyring, or with `--allow-unencrypted-token-cache` and no keyring in `~/.IdentityService/dv-<profile>.unencrypted.cache`.
-
-## Agent skill
-
-The `dataverse` plugin for [Claude Code](https://code.claude.com/docs) teaches Claude to work with `dv`: checking the profile and sign-in first, building schema names from the publisher's prefix, staying out of the default publisher and solution, and confirming every change before it runs. It uses the `dv` a project pins in its tool manifest, else a global install. This repository is its plugin marketplace.
-
-```text
-/plugin install dataverse --marketplace crm-guys/dataverse-cli
-```
-
-Claude Code before 2.1.275 needs two steps:
-
-```text
-/plugin marketplace add crm-guys/dataverse-cli
-/plugin install dataverse@dataverse-cli
-```
-
-Claude then uses the skill whenever you ask for Dataverse work, in every project; `/dataverse:dataverse` invokes it directly.
-
-The plugin has no version number: every commit to `main` is a new version. Claude Code does not update plugins from marketplaces outside Anthropic's own unless auto-update is on: turn it on for `dataverse-cli` under `/plugin` → Marketplaces. Updates are fetched during a session and take effect in the next one, or after `/reload-plugins`.
-
-To install it for everyone in an organization, add this to the organization's managed settings (on claude.ai, Organization settings → Claude Code → Managed settings, or a `managed-settings.json` file). It installs at each person's next session, with auto-update on:
-
-```json
-{
-  "extraKnownMarketplaces": {
-    "dataverse-cli": {
-      "source": { "source": "github", "repo": "crm-guys/dataverse-cli" },
-      "autoUpdate": true
-    }
-  },
-  "enabledPlugins": {
-    "dataverse@dataverse-cli": true
-  }
-}
-```
 
 ## Build from source
 

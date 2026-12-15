@@ -113,7 +113,7 @@ Changes while porting:
 
 Adapted from the schema prototype's skill: a Claude Code plugin, `dataverse`, served from this repository as a plugin marketplace (`plugins/dataverse`).
 
-- Works with any project's `dv`: the pinned version from a local tool manifest, else a global install.
+- The first way to install `dv`: the skill installs it, keeps a global install on the latest release, and uses the version a project pins in its tool manifest as it is.
 - Carries the order of work, conventions and traps; `dv <command> --help` stays the authority on syntax, so the skill cannot drift from the commands.
 - Generic: no company feed, prefix or ticket system. Bugs are drafted as GitHub issues with customer data replaced by placeholders.
 - Without a version field, so every commit to `main` is a new version for marketplaces with auto-update on.
