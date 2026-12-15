@@ -13,7 +13,7 @@ Thanks for helping. This guide covers how to propose a change, how to build and 
 1. Fork the repository, or create a branch if you have write access: `feature/<short-name>` for new work, `bugfix/<short-name>` for fixes.
 2. Make the change with tests (see below).
 3. Commit in coherent steps. Commit titles are short, imperative and lower case, for example `add web resource push command`.
-4. Open a pull request against `main`. CI builds and tests on Linux and Windows; it must pass before merge.
+4. Open a pull request against `main`. CI builds and tests on Linux and Windows. A pull request merges once CI passes and a maintainer other than its author approves it; pushing new commits withdraws the approval. Maintainers merge by squash or rebase, so `main` has no merge commits.
 
 ## Build and test
 

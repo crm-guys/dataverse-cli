@@ -126,7 +126,7 @@ What it does not have yet, and what phase 4 still requires before `0.1.0-preview
 
 - Web resource deployment (phase 3).
 - `dv`'s own app registration: interactive sign-in needs `--client-id`, for example `--client-id sdk-sample`. Because there is no default client ID yet, adding one later makes no tenant approve again.
-- The rest of phase 4's list: integration tests, real use in a pipeline, security review, guides and the repository settings.
+- The rest of phase 4's list: integration tests, real use in a pipeline, security review, guides and a package icon.
 
 ## Phase 4: first release
 
@@ -139,7 +139,7 @@ What it does not have yet, and what phase 4 still requires before `0.1.0-preview
 - **Real use first:** replace an existing web resource deployment (spkl or Daxif) in one real project's pipeline, in both Azure DevOps and GitHub Actions, installing `dv` with `dotnet tool restore`.
 - **Security review** of all ported code: token and secret handling, and no customer names or URLs in code, tests or history.
 - **Documentation:** README with usage and an authentication overview, without the early-development notice; pipeline guides for Azure DevOps and GitHub Actions; a guide for customer admins on approving `dv`'s app; release notes on GitHub Releases.
-- **Repository:** a package icon; `main` protected (CI must pass, pull requests need a review).
+- **Repository:** a package icon.
 - **Publish:** push the tag, approve the run in the `release` environment, check the package page on nuget.org, then install from nuget.org in a real pipeline.
 
 ## Phase 5: plugin deployment
