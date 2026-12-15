@@ -109,6 +109,15 @@ Changes while porting:
 - Every `dv init` step works from options; prompts appear only on a terminal.
 - Fixes: choice values start at the publisher's option value prefix, lookups reference the target's primary key, customer columns use `CreateCustomerRelationships`, relationship names include the table, date columns store dates without time zone conversion.
 
+## Agent skill (done)
+
+Adapted from the schema prototype's skill: a Claude Code plugin, `dataverse`, served from this repository as a plugin marketplace (`plugins/dataverse`).
+
+- Works with any project's `dv`: the pinned version from a local tool manifest, else a global install.
+- Carries the order of work, conventions and traps; `dv <command> --help` stays the authority on syntax, so the skill cannot drift from the commands.
+- Generic: no company feed, prefix or ticket system. Bugs are drafted as GitHub issues with customer data replaced by placeholders.
+- Without a version field, so every commit to `main` is a new version for marketplaces with auto-update on.
+
 ## Early preview
 
 `0.1.0-alpha.1`, with phases 1, 2 and 6, released before phase 4 so that people can try `dv` early. It is a prerelease: commands, options and `--json` output may change in any later release.
@@ -157,7 +166,6 @@ Commands: `dv plugin deploy`, `dv plugin list`; reading plugin trace logs (`dv p
 - **More sign-in options:** workload identity federation for Azure DevOps service connections and GitHub Actions (no secret to rotate), certificates, managed identity, and device code for sessions without a browser.
 - **Publisher verification** of `dv`'s app registration, which removes the "unverified" label from the approval prompt.
 - Self-contained single-file executables on GitHub Releases for machines without the .NET SDK.
-- An agent skill (for Claude Code and similar tools) that describes the commands, adapted from the schema prototype's skill.
 
 ## Out of scope
 

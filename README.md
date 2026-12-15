@@ -248,6 +248,41 @@ Requests that Dataverse throttles (HTTP 429) are retried after the `Retry-After`
 
 Tokens are not kept in `.dv`. MSAL keeps them per profile, named `dv-<profile>`: on Windows in `%LOCALAPPDATA%\.IdentityService`, encrypted with DPAPI; on macOS in the keychain; on Linux in the keyring, or with `--allow-unencrypted-token-cache` and no keyring in `~/.IdentityService/dv-<profile>.unencrypted.cache`.
 
+## Agent skill
+
+The `dataverse` plugin for [Claude Code](https://code.claude.com/docs) teaches Claude to work with `dv`: checking the profile and sign-in first, building schema names from the publisher's prefix, staying out of the default publisher and solution, and confirming every change before it runs. It uses the `dv` a project pins in its tool manifest, else a global install. This repository is its plugin marketplace.
+
+```text
+/plugin install dataverse --marketplace crm-guys/dataverse-cli
+```
+
+Claude Code before 2.1.275 needs two steps:
+
+```text
+/plugin marketplace add crm-guys/dataverse-cli
+/plugin install dataverse@dataverse-cli
+```
+
+Claude then uses the skill whenever you ask for Dataverse work, in every project; `/dataverse:dataverse` invokes it directly.
+
+The plugin has no version number: every commit to `main` is a new version. Claude Code does not update plugins from marketplaces outside Anthropic's own unless auto-update is on: turn it on for `dataverse-cli` under `/plugin` → Marketplaces. Updates are fetched during a session and take effect in the next one, or after `/reload-plugins`.
+
+To install it for everyone in an organization, add this to the organization's managed settings (on claude.ai, Organization settings → Claude Code → Managed settings, or a `managed-settings.json` file). It installs at each person's next session, with auto-update on:
+
+```json
+{
+  "extraKnownMarketplaces": {
+    "dataverse-cli": {
+      "source": { "source": "github", "repo": "crm-guys/dataverse-cli" },
+      "autoUpdate": true
+    }
+  },
+  "enabledPlugins": {
+    "dataverse@dataverse-cli": true
+  }
+}
+```
+
 ## Build from source
 
 Requires the .NET 10 SDK (see `global.json`).
