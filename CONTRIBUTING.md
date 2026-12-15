@@ -40,17 +40,19 @@ dotnet run --project src/CrmGuys.Dataverse.Cli -- --help
 
 ## Releasing
 
-Maintainers release by pushing a version tag:
+Maintainers release by tagging a commit on `main`:
 
 ```powershell
-git tag v0.1.0
+git fetch origin
+git tag v0.1.0 origin/main
 git push origin v0.1.0
 ```
 
-The `release` workflow builds, tests and packs with the version taken from the tag, then publishes to nuget.org with [trusted publishing](https://learn.microsoft.com/en-us/nuget/nuget-org/trusted-publishing), so no API key is stored. A version on nuget.org can be unlisted but never replaced, so check the tag before pushing.
+The `release` workflow stops unless the tagged commit is on `main`, then builds, tests and packs with the version taken from the tag. Publishing waits until a maintainer other than the one who pushed the tag approves the run in the `release` environment. Before approving, check that the run's commit is on `main` and that the tag holds the intended version: the workflow runs as it is in the tagged commit, so its own check proves nothing for a commit that changes the workflow. After the approval, it publishes to nuget.org with [trusted publishing](https://learn.microsoft.com/en-us/nuget/nuget-org/trusted-publishing), so no API key is stored. A version on nuget.org can be unlisted but never replaced, so check the tag before pushing.
 
 One-time setup, done once by a maintainer:
 
-- On nuget.org, create the organization `crm-guys` so packages do not depend on one person's account, then create a trusted publishing policy owned by it: repository owner `crm-guys`, repository `dataverse-cli`, workflow file `release.yml`, environment `release`. The policy stays active only while the member who created it remains in the organization.
-- In the GitHub repository settings, create the environment `release`. Limit its deployment branches and tags to the tag pattern `v*`, add required reviewers to get an approval step before each publish, and add the secret `NUGET_USER`: the nuget.org username (profile name) of the member who created the policy, not an organization name or email address.
+- On nuget.org, create the organization `crm-guys` so packages do not depend on one person's account, then create a trusted publishing policy owned by it: repository owner `crm-guys`, repository `dataverse-cli`, workflow file `release.yml`, environment `release`. The environment makes the approval binding: without it, a tagged commit could change the workflow to publish outside the `release` environment. The policy stays active only while the member who created it remains in the organization.
+- In the GitHub repository settings, create the environment `release`. Limit its deployment branches and tags to the tag pattern `v*`, add the maintainers as required reviewers, turn on **Prevent self-review**, turn off **Allow administrators to bypass configured protection rules**, and add the secret `NUGET_USER`: the nuget.org username (profile name) of the member who created the policy, not an organization name or email address.
+- Add a tag ruleset for `refs/tags/v*` that restricts creations, updates and deletions, with only the **Repository admin** role allowed to bypass it, so that nobody else can start a release or move a released tag.
 - Request [ID prefix reservation](https://learn.microsoft.com/en-us/nuget/nuget-org/id-prefix-reservation) for `CrmGuys` by mail to account@nuget.org, naming the owner `crm-guys`.
