@@ -1,0 +1,62 @@
+name: Bug report
+description: dv crashed, gave a wrong result, or contradicts its own --help.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This repository is public. Replace environment URLs, tenant and client IDs, names and record data with placeholders such as `https://contoso.crm4.dynamics.com`.
+        Report security problems privately instead: Security tab, "Report a vulnerability".
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The output of `dv --version`.
+      placeholder: 0.1.0-alpha.1
+    validations:
+      required: true
+  - type: textarea
+    id: command
+    attributes:
+      label: Command
+      description: The command you ran, with placeholders for customer data.
+      render: shell
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected
+      description: What you expected to happen.
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual
+      description: What happened instead. Include the error output, or the result of the command run with `--json`.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      description: What has to exist in the environment first, such as a table or a solution.
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options:
+        - Windows
+        - macOS
+        - Linux
+    validations:
+      required: true
+  - type: dropdown
+    id: sign-in
+    attributes:
+      label: Sign-in
+      options:
+        - Interactive
+        - Client secret
+        - Not relevant

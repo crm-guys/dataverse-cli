@@ -1,0 +1,33 @@
+name: Feature request
+description: Something dv cannot do yet.
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Check the [roadmap](https://github.com/crm-guys/dataverse-cli/blob/main/docs/roadmap.md) first: it lists what is planned and what is out of scope, such as what `pac` already does well.
+        This repository is public. Replace environment URLs, tenant and client IDs, names and record data with placeholders.
+  - type: textarea
+    id: goal
+    attributes:
+      label: Goal
+      description: What you are trying to get done, and in which setting, such as a workstation or a pipeline.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposal
+      description: The command or option you would expect, with an example.
+      render: shell
+  - type: textarea
+    id: workaround
+    attributes:
+      label: Workaround
+      description: How you get it done today, such as `pac`, the maker portal or the Web API.
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The output of `dv --version`.
+      placeholder: 0.1.0-alpha.1
