@@ -1,0 +1,11 @@
+{
+  "name": "dataverse",
+  "description": "Work with Microsoft Dataverse through the dv CLI: tables, columns, choices, solutions, publishers, profiles, sign-in and records.",
+  "author": {
+    "name": "crm-guys"
+  },
+  "homepage": "https://github.com/crm-guys/dataverse-cli",
+  "repository": "https://github.com/crm-guys/dataverse-cli",
+  "license": "MIT",
+  "keywords": ["dataverse", "power-platform", "dynamics-365", "cli"]
+}

@@ -1,0 +1,14 @@
+{
+  "name": "dataverse-cli",
+  "description": "Agent plugins for dv, the command-line tool for Microsoft Dataverse.",
+  "owner": {
+    "name": "crm-guys"
+  },
+  "plugins": [
+    {
+      "name": "dataverse",
+      "source": "./plugins/dataverse",
+      "description": "Work with Microsoft Dataverse through the dv CLI: tables, columns, choices, solutions, publishers, profiles, sign-in and records."
+    }
+  ]
+}

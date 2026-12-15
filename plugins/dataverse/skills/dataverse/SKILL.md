@@ -1,0 +1,105 @@
+---
+name: dataverse
+description: >
+  Microsoft Dataverse through the dv CLI. Use when creating or changing tables, columns or
+  choices; managing publishers, solutions, solution versions, profiles or sign-in; querying,
+  creating or updating records; or scripting dv in a pipeline.
+---
+
+# Dataverse with `dv`
+
+`dv` is the command-line tool for Microsoft Dataverse (.NET tool `CrmGuys.Dataverse.Cli`). `dv <command> --help` is the authority on commands and options: read it before using a command for the first time in a session. This skill carries what `--help` cannot: the order of work, the conventions, and the traps.
+
+## Invoking `dv`
+
+1. If the repository has `.config/dotnet-tools.json` listing `crmguys.dataverse.cli`, run `dotnet tool restore` once and invoke `dotnet dv` everywhere this skill says `dv`. The pinned version is the one the project expects.
+2. Otherwise run `dv --version`. If `dv` is not found, ask the user before installing it: `dotnet tool install --global CrmGuys.Dataverse.Cli --prerelease` (needs the .NET 10 runtime).
+3. `dv` is an early preview: options change between releases. When this skill names an option that `--help` of the installed version does not list, the installed version wins.
+
+Pass `--json` whenever you read the output. Standard output then holds exactly one JSON document, the result or `{"error": {"kind": ...}}`; messages go to standard error.
+
+## Pre-flight before schema changes
+
+Before `table`, `column` or `choice` commands:
+
+1. `dv status --json`. `profile` is null when `DV_ENVIRONMENT_URL` configures the run (a pipeline): then every schema command needs `--solution`, and the rest of this list does not apply.
+2. No profile → the user runs `dv init` (on a terminal it asks for everything; it also takes every value as an option, see `dv init --help`).
+3. No `profile.solution` → `dv solution list --json`, ask which one, then `dv solution select <unique-name>`, which also stores its publisher.
+4. Check the publisher and solution against the default policy below.
+5. `dv auth status --json`: `signedIn` false → the user runs `dv auth login`, see Sign-in.
+
+Take the prefix from `profile.publisher.prefix`: every schema name is built from it.
+
+## Default publisher and solution policy
+
+Work in the default publisher or the default solution only when the user asks for it by name. Their components carry a generic prefix and cannot be exported as a clean unit.
+
+- Default publisher: unique name starts with `DefaultPublisher`, or display name contains "Default Publisher" (also "CDS Default Publisher").
+- Default solution: unique name `Default`, or display name contains "Default Solution".
+
+The profile stores unique names only, so compare display names from `dv publisher list --json` and `dv solution list --json`. When the profile uses a default, list the custom publishers or solutions and ask which to switch to. With none available, offer `dv publisher create` and `dv solution create`, then `dv solution select`.
+
+## Schema names
+
+- `<prefix>_<name>`, lower case, letters and digits only: "Project Phase" with prefix `cts` → `cts_projectphase`.
+- Lookup, customer and polymorphic columns end in `id`: `cts_accountid`.
+- The prefix must be the prefix of the solution's publisher; `dv` refuses anything else.
+- Tables are always given by logical name, in every command including `record`: `account`, `cts_project`.
+
+## Labels
+
+Every label option (`--display-name`, `--plural-name`, `--description`, `--option`, `--true-label`, `--false-label`) takes all languages in one value: the default language first, then `|<lcid>=<text>` per translation, such as `"Project|1031=Projekt"`. Escape a literal `|` or `\` with `\`. Ask once whether the user wants translations, and in which languages; reuse the answer for every label of the task.
+
+## Making changes
+
+Show the user every command that changes something, with all values filled in, and run it after they confirm. A table with several columns can be confirmed as one plan. Read-only commands (`status`, `list`, `metadata`, `record query`, `auth status`, `solution version get`) need no confirmation.
+
+### Table
+
+1. Ask for the display name, plural name and primary column display name (suggest "Name"); description, ownership (`user` unless told otherwise), notes and activities are optional.
+2. Build the schema name, show `dv table create ...`, confirm, run with `--json`.
+
+### Columns
+
+1. Confirm the table exists: `dv table metadata <table> --json`. Its column list also shows schema names already taken.
+2. Ask for the display name and type; the types are listed by `dv column add --help`. Then ask for what that type's `--help` marks REQUIRED, and offer its optional settings with their defaults.
+3. Choices: one `--option` per option, in order. `dv` numbers the values from the publisher's option value prefix, so values are never chosen by hand. A choice shared by several columns becomes a global choice (`dv choice create`), used through `--global-choice`.
+4. Ask for the requirement level (`none` unless told otherwise), show the command, confirm, run.
+
+### Table with columns
+
+Create the table first, then the columns one at a time, checking each `--json` result before the next. Report the created components at the end.
+
+### Idempotency
+
+A create command whose component exists already succeeds and changes nothing, except adding it to the solution when it is missing: read `created` and `addedToSolution` in the result before telling the user what happened. A name taken by a different kind of component fails with kind `conflict`; ask the user for another name. `dv record create` is the exception: every run creates a record, so never retry it blindly.
+
+### Deleting
+
+`dv table delete <table>` deletes the table and every record in it. Run it only after the user confirms that specific table; `--yes` then skips `dv`'s own question, which fails without a terminal.
+
+## Sign-in
+
+Signing in is the user's job: they run `dv auth login`, which opens the browser. The first login of a profile needs `--client-id`: `sdk-sample` (the Dataverse SDK sample app, approved in many tenants) or their organization's app registration. With kind `approvalRequired`, show the user `adminConsentUrl` and `loginCommand` from the error.
+
+Pipelines sign in with the variables `DV_ENVIRONMENT_URL`, `DV_TENANT_ID`, `DV_CLIENT_ID` and `DV_CLIENT_SECRET`. The secret comes from the pipeline's secret store: keep it out of command lines, scripts, files and the chat. `dv auth status --json` checks a configuration without changing anything.
+
+Profile selection, pipelines and token storage are described in the README: https://github.com/crm-guys/dataverse-cli#usage
+
+## Errors
+
+Exit code 2 means the command line or an environment variable is invalid and nothing changed; exit code 1 means the command failed. Act on `error.kind`:
+
+| Kind | Action |
+|---|---|
+| `usage` | Fix the command from `--help` of the command |
+| `configuration` | Fix or set the environment variables named in `variables` |
+| `profile` | Pre-flight steps 1 to 3 |
+| `conflict` | Another kind of component has the name; ask for another name |
+| `signInRequired`, `signInCancelled` | The user runs `dv auth login` |
+| `approvalRequired` | Show `adminConsentUrl` and `loginCommand` |
+| `tokenCacheUnavailable` | Linux without a keyring: the user decides on `--allow-unencrypted-token-cache` |
+| `authentication` | Entra refused the sign-in; report `entraErrorCode` and the message |
+| `dataverse` | Report `status`, `code` and the message. 403: the user lacks the security role for the change |
+
+When `dv` fails in a way none of these explain (a crash, a wrong result, an error contradicting its own `--help`), offer to draft an issue for https://github.com/crm-guys/dataverse-cli/issues with the `dv --version`, the command, the expected and the actual result. The repository is public: replace environment URLs, tenant and client IDs, names and record data with placeholders before showing the draft. A security problem, such as a token or secret written where it should not be, goes to a private report instead: the repository's Security tab, "Report a vulnerability".
