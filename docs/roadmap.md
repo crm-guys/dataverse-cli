@@ -139,7 +139,7 @@ What it does not have yet, and what phase 4 still requires before `0.1.0-preview
 - **Real use first:** replace an existing web resource deployment (spkl or Daxif) in one real project's pipeline, in both Azure DevOps and GitHub Actions, installing `dv` with `dotnet tool restore`.
 - **Security review** of all ported code: token and secret handling, and no customer names or URLs in code, tests or history.
 - **Documentation:** README with usage and an authentication overview, without the early-development notice; pipeline guides for Azure DevOps and GitHub Actions; a guide for customer admins on approving `dv`'s app; release notes on GitHub Releases.
-- **Repository:** a package icon; `main` protected (CI must pass, pull requests need a review); private vulnerability reporting turned on.
+- **Repository:** a package icon; `main` protected (CI must pass, pull requests need a review).
 - **Publish:** push the tag, approve the run in the `release` environment, check the package page on nuget.org, then install from nuget.org in a real pipeline.
 
 ## Phase 5: plugin deployment
