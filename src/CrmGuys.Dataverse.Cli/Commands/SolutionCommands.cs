@@ -17,11 +17,12 @@ internal static class SolutionCommands
     /// <param name="services">The services of the run.</param>
     /// <returns>The command.</returns>
     internal static Command Create(GlobalOptions globals, IServiceProvider services) =>
-        new("solution", "List, create and select solutions, and manage their versions.")
+        new("solution", "List, create and select solutions, add existing components to them, and manage their versions.")
         {
             List(globals, services),
             CreateCommand(globals, services),
             Select(globals, services),
+            AddComponent(globals, services),
             new Command("version", "Get, set and increment the version of a solution.")
             {
                 VersionGet(globals, services),
@@ -130,6 +131,62 @@ internal static class SolutionCommands
         return command;
     }
 
+    private static Command AddComponent(GlobalOptions globals, IServiceProvider services)
+    {
+        var form = new Option<Guid?>("--form")
+        {
+            Description = "The ID of a form (systemformid). Its table comes along as a shell when the solution does not hold it yet.",
+            HelpName = "id",
+        };
+        var view = new Option<Guid?>("--view")
+        {
+            Description = "The ID of a system view (savedqueryid). Its table comes along as a shell when the solution does not hold it yet.",
+            HelpName = "id",
+        };
+        var webResource = new Option<string?>("--web-resource")
+        {
+            Description = "The name of a web resource, such as cts_/scripts/main.js.",
+            HelpName = "name",
+        };
+        var table = new Option<string?>("--table")
+        {
+            Description = "The logical name of a table. It is added as a shell: without its columns, forms, views or properties.",
+            HelpName = "logical-name",
+        };
+        var includeRequired = new Option<bool>("--include-required") { Description = "Also add the components that the component requires." };
+        var solutionOption = SolutionOption();
+        var command = new Command(
+            "add-component",
+            "Add an existing form, view, web resource or table to an unmanaged solution without changing it. "
+                + "A component the solution holds already is left as it is.")
+        {
+            form, view, webResource, table, includeRequired, solutionOption,
+        };
+        command.SetHandler(globals, services, async (context, cancellationToken) =>
+        {
+            var formId = context.ParseResult.GetValue(form);
+            var viewId = context.ParseResult.GetValue(view);
+            var webResourceName = context.ParseResult.GetValue(webResource);
+            var tableName = context.ParseResult.GetValue(table);
+            var given = new object?[] { formId, viewId, webResourceName, tableName }.Count(value => value is not null);
+            if (given != 1)
+            {
+                throw new InputException("Name one component: --form, --view, --web-resource or --table.");
+            }
+
+            var (target, uniqueName) = Target(context, solutionOption);
+            var components = new SolutionComponentService(context.Connect(target));
+            var required = context.ParseResult.GetValue(includeRequired);
+            var addition = formId is { } formValue ? await components.AddFormAsync(uniqueName, formValue, required, cancellationToken).ConfigureAwait(false)
+                : viewId is { } viewValue ? await components.AddViewAsync(uniqueName, viewValue, required, cancellationToken).ConfigureAwait(false)
+                : webResourceName is not null ? await components.AddWebResourceAsync(uniqueName, webResourceName, required, cancellationToken).ConfigureAwait(false)
+                : await components.AddTableAsync(uniqueName, tableName!, required, cancellationToken).ConfigureAwait(false);
+
+            context.WriteResult(addition, output => WriteAddition(output, addition));
+        });
+        return command;
+    }
+
     private static Command VersionGet(GlobalOptions globals, IServiceProvider services)
     {
         var solutionOption = SolutionOption();
@@ -205,6 +262,29 @@ internal static class SolutionCommands
     private static void WriteChange(CommandContext context, SolutionVersionChange change) =>
         context.WriteResult(change, output =>
             output.WriteLine($"Solution '{change.UniqueName}': {change.PreviousVersion} -> {change.Version}"));
+
+    private static void WriteAddition(TextWriter output, ComponentAddition addition)
+    {
+        const string Shell = "as a shell, without its columns, forms, views or properties";
+        var component = addition.Component;
+        if (addition.TableAddedToSolution)
+        {
+            output.WriteLine($"Added table '{component.Table}' to solution '{addition.Solution}' {Shell}.");
+        }
+
+        var what = component.Kind switch
+        {
+            ComponentKind.Table => $"table '{component.Name}'",
+            ComponentKind.WebResource => $"web resource '{component.Name}'",
+            var kind => component.Table is null
+                ? $"{kind.ToString().ToLowerInvariant()} '{component.Name}'"
+                : $"{kind.ToString().ToLowerInvariant()} '{component.Name}' of table '{component.Table}'",
+        };
+        output.WriteLine(
+            !addition.AddedToSolution ? $"Solution '{addition.Solution}' holds {what} already; left it unchanged."
+            : component.Kind == ComponentKind.Table ? $"Added {what} to solution '{addition.Solution}' {Shell}."
+            : $"Added {what} to solution '{addition.Solution}'.");
+    }
 
     private static SolutionVersion? ParseVersion(ArgumentResult result)
     {
