@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text.Json;
 using System.Xml.Linq;
+using CrmGuys.Dataverse.Core.Customizations;
 using CrmGuys.Dataverse.Core.Records;
 using CrmGuys.Dataverse.Core.Tests.Support;
 using CrmGuys.Dataverse.Core.Tests.Tables;
@@ -19,6 +20,8 @@ public sealed class RecordServiceTests : IDisposable
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     private static string Account => TableServiceTests.Page(TableServiceTests.TableJson("account", custom: false));
+
+    private static string SystemForm => TableServiceTests.Page(TableServiceTests.TableJson("systemform", custom: false));
 
     [Fact]
     public async Task Query_resolves_the_entity_set_and_sends_the_query_options()
@@ -138,12 +141,83 @@ public sealed class RecordServiceTests : IDisposable
     {
         _api.Handler.Respond(HttpStatusCode.OK, Account).Respond(HttpStatusCode.NoContent);
 
-        await new RecordService(_api.CreateClient()).UpdateAsync("account", Guid.Parse(RecordId), Json("""{ "name": "Fabrikam" }"""), Ct);
+        await new RecordService(_api.CreateClient()).UpdateAsync("account", Guid.Parse(RecordId), Json("""{ "name": "Fabrikam" }"""), overwriteDraft: false, Ct);
 
         var request = _api.Handler.Requests[1];
         Assert.Equal(HttpMethod.Patch, request.Method);
         Assert.Equal($"/api/data/v9.2/accounts({RecordId})", request.Uri.AbsolutePath);
         Assert.Equal("*", request.Header("If-Match"));
+    }
+
+    [Fact]
+    public async Task Update_of_a_form_checks_for_a_draft_first()
+    {
+        var form = DraftResponses.Record(("formid", RecordId), ("name", "Account"), ("objecttypecode", "account"), ("formxml", "<form />"));
+        _api.Handler
+            .Respond(HttpStatusCode.OK, SystemForm)
+            .Respond(HttpStatusCode.OK, form)
+            .Respond(HttpStatusCode.OK, form)
+            .Respond(HttpStatusCode.NoContent);
+
+        await new RecordService(_api.CreateClient()).UpdateAsync("systemform", Guid.Parse(RecordId), Json("""{ "formxml": "<form />" }"""), overwriteDraft: false, Ct);
+
+        var requests = _api.Handler.Requests;
+        Assert.Equal($"/api/data/v9.2/systemforms({RecordId})", requests[1].Uri.AbsolutePath);
+        Assert.Equal($"/api/data/v9.2/systemforms({RecordId})/Microsoft.Dynamics.CRM.RetrieveUnpublished()", requests[2].Uri.AbsolutePath);
+        Assert.Equal(HttpMethod.Patch, requests[3].Method);
+    }
+
+    [Fact]
+    public async Task Update_of_a_form_with_a_draft_changes_nothing()
+    {
+        _api.Handler
+            .Respond(HttpStatusCode.OK, SystemForm)
+            .Respond(HttpStatusCode.OK, DraftResponses.Record(("formid", RecordId), ("name", "Account"), ("objecttypecode", "account"), ("formxml", "<form />")))
+            .Respond(HttpStatusCode.OK, DraftResponses.Record(("formid", RecordId), ("name", "Account"), ("objecttypecode", "account"), ("formxml", "<form><tabs /></form>")));
+
+        var error = await Assert.ThrowsAsync<UnpublishedChangesException>(() =>
+            new RecordService(_api.CreateClient()).UpdateAsync("systemform", Guid.Parse(RecordId), Json("""{ "formxml": "<form />" }"""), overwriteDraft: false, Ct));
+
+        Assert.Equal("systemform", error.Table);
+        Assert.Equal(["formxml"], error.Draft!.Changed);
+        Assert.Equal(
+            $"Form 'Account' ({RecordId}) of table 'account' has unpublished changes to formxml, possibly someone else's work. The update would replace them.",
+            error.Message);
+        Assert.DoesNotContain(_api.Handler.Requests, r => r.Method == HttpMethod.Patch);
+    }
+
+    [Fact]
+    public async Task Update_that_overwrites_the_draft_reads_no_draft()
+    {
+        _api.Handler.Respond(HttpStatusCode.OK, SystemForm).Respond(HttpStatusCode.NoContent);
+
+        await new RecordService(_api.CreateClient()).UpdateAsync("systemform", Guid.Parse(RecordId), Json("""{ "formxml": "<form />" }"""), overwriteDraft: true, Ct);
+
+        Assert.Equal(HttpMethod.Patch, _api.Handler.Requests[1].Method);
+    }
+
+    [Fact]
+    public async Task Query_of_unpublished_versions_calls_RetrieveUnpublishedMultiple()
+    {
+        _api.Handler.Respond(HttpStatusCode.OK, SystemForm).Respond(HttpStatusCode.OK, """{ "value": [] }""");
+
+        await new RecordService(_api.CreateClient()).QueryAsync(
+            new RecordQuery("systemform") { Select = ["formid", "formxml"], Filter = "objecttypecode eq 'account'", Unpublished = true },
+            Ct);
+
+        var request = _api.Handler.Requests[1];
+        Assert.Equal("/api/data/v9.2/systemforms/Microsoft.Dynamics.CRM.RetrieveUnpublishedMultiple()", request.Uri.AbsolutePath);
+        Assert.Contains("$filter=objecttypecode eq 'account'", Uri.UnescapeDataString(request.Uri.Query), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Query_of_unpublished_versions_of_other_tables_is_an_input_error()
+    {
+        var error = await Assert.ThrowsAsync<InputException>(() =>
+            new RecordService(_api.CreateClient()).QueryAsync(new RecordQuery("account") { Unpublished = true }, Ct));
+
+        Assert.Contains("systemform, savedquery, savedqueryvisualization, webresource", error.Message, StringComparison.Ordinal);
+        Assert.Empty(_api.Handler.Requests);
     }
 
     [Theory]

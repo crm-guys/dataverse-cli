@@ -1,5 +1,6 @@
 using CrmGuys.Dataverse.Core;
 using CrmGuys.Dataverse.Core.Authentication;
+using CrmGuys.Dataverse.Core.Customizations;
 using CrmGuys.Dataverse.Core.Profiles;
 using CrmGuys.Dataverse.Core.Schema;
 using CrmGuys.Dataverse.Core.WebApi;
@@ -36,6 +37,19 @@ internal sealed record CommandFailure(string Kind, string Message, int ExitCode)
         },
         ProfileException => new("profile", exception.Message, ExitCodes.Failure),
         SchemaConflictException => new("conflict", exception.Message, ExitCodes.Failure),
+        UnpublishedChangesException unpublished => new(
+            "unpublishedChanges",
+            $"{unpublished.Message} Check with whoever made them, or pass --overwrite-draft to replace them.",
+            ExitCodes.Failure)
+        {
+            Details = new Dictionary<string, object?>
+            {
+                ["table"] = unpublished.Table,
+                ["id"] = unpublished.Draft?.Id,
+                ["name"] = unpublished.Draft?.Name,
+                ["columns"] = unpublished.Draft?.Changed,
+            },
+        },
         DataverseException dataverse => new("dataverse", dataverse.Message, ExitCodes.Failure)
         {
             Status = (int?)dataverse.StatusCode,
