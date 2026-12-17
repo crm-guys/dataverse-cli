@@ -118,6 +118,13 @@ Adapted from the schema prototype's skill: a Claude Code plugin, `dataverse`, se
 - Generic: no company feed, prefix or ticket system. Bugs are drafted as GitHub issues with customer data replaced by placeholders.
 - Without a version field, so every commit to `main` is a new version for marketplaces with auto-update on.
 
+## Solution components and publishing (done)
+
+New, not ported:
+
+- `dv solution add-component` adds an existing form, view, web resource or table to an unmanaged solution without changing it. Tables go in as a shell (no subcomponents, no table metadata), and a form or view brings its table as a shell, so an export contains only what was added.
+- `dv publish` publishes tables, global choices and web resources in one `PublishXml` request, or everything with `--all` as a system job (`PublishAllXmlAsync`), because a synchronous `PublishAllXml` can outlast the connection. While another customization runs in the environment, it waits and tries again for about 10 minutes. Dataverse reports that case as status 429 with `SolutionConcurrencyFailure` (`0x80071151`), not with the `CustomizationLockEx` codes.
+
 ## Early preview
 
 `0.1.0-alpha.1`, with phases 1, 2 and 6, released before phase 4 so that people can try `dv` early. It is a prerelease: commands, options and `--json` output may change in any later release.

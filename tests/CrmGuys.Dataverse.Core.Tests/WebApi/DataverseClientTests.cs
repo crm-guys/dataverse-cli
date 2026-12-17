@@ -204,6 +204,18 @@ public sealed class DataverseClientTests : IDisposable
     }
 
     [Fact]
+    public async Task Invoke_without_a_result_accepts_an_answer_without_a_body()
+    {
+        _api.Handler.Respond(HttpStatusCode.NoContent);
+        var client = _api.CreateClient();
+
+        await client.InvokeAsync("PublishXml", new Dictionary<string, object?> { ["ParameterXml"] = "<importexportxml />" }, longRunning: true, Ct);
+
+        var request = Assert.Single(_api.Handler.Requests);
+        Assert.Equal("https://contoso.crm4.dynamics.com/api/data/v9.2/PublishXml", request.Uri.ToString());
+    }
+
+    [Fact]
     public async Task Delete_sends_a_delete_request()
     {
         _api.Handler.Respond(HttpStatusCode.NoContent);

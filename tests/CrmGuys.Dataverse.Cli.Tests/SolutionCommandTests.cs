@@ -6,6 +6,8 @@ namespace CrmGuys.Dataverse.Cli.Tests;
 
 public sealed class SolutionCommandTests : IDisposable
 {
+    private const string FormId = "66666666-6666-6666-6666-666666666666";
+
     private const string PublisherJson =
         """{ "publisherid": "11111111-1111-1111-1111-111111111111", "uniquename": "contoso", "friendlyname": "Contoso", "customizationprefix": "cts", "customizationoptionvalueprefix": 12345, "description": null }""";
 
@@ -187,6 +189,85 @@ public sealed class SolutionCommandTests : IDisposable
 
         Assert.Contains("1.2.3.4 -> 1.2.4.0", output, StringComparison.Ordinal);
         Assert.Equal("""{"version":"1.2.4.0"}""", _dv.Http.Requests[1].Body);
+    }
+
+    [Fact]
+    public async Task Add_component_adds_a_form_with_its_table_as_a_shell()
+    {
+        _dv.Http.Respond(HttpStatusCode.OK, Page(SolutionJson()))
+            .Respond(HttpStatusCode.OK, Page($$"""{ "formid": "{{FormId}}", "name": "Information", "objecttypecode": "account" }"""))
+            .Respond(HttpStatusCode.OK, Page(SchemaResponses.Table("account", custom: false)))
+            .Respond(HttpStatusCode.OK, Page())
+            .Respond(HttpStatusCode.OK, Page())
+            .Respond(HttpStatusCode.OK, "{}")
+            .Respond(HttpStatusCode.OK, "{}");
+
+        var json = (await _dv.RunOkAsync("solution", "add-component", "--form", FormId, "--solution", "contoso_core", "--json")).Json();
+
+        var component = json.GetProperty("component");
+        Assert.Equal("form", component.GetProperty("kind").GetString());
+        Assert.Equal(FormId, component.GetProperty("id").GetString());
+        Assert.Equal("Information", component.GetProperty("name").GetString());
+        Assert.Equal("account", component.GetProperty("table").GetString());
+        Assert.True(json.GetProperty("addedToSolution").GetBoolean());
+        Assert.True(json.GetProperty("tableAddedToSolution").GetBoolean());
+        Assert.Equal("contoso_core", json.GetProperty("solution").GetString());
+        Assert.Equal(2, _dv.Http.Requests.Count(r => r.Method == HttpMethod.Post));
+    }
+
+    [Fact]
+    public async Task Add_component_says_when_the_solution_holds_it_already()
+    {
+        await SelectCoreAsync();
+        _dv.Http.Respond(HttpStatusCode.OK, Page(SolutionJson()))
+            .Respond(HttpStatusCode.OK, Page("""{ "webresourceid": "88888888-8888-8888-8888-888888888888", "name": "cts_/main.js" }"""))
+            .Respond(HttpStatusCode.OK, Page("""{ "solutioncomponentid": "99999999-9999-9999-9999-999999999999" }"""));
+
+        var output = (await _dv.RunOkAsync("solution", "add-component", "--web-resource", "cts_/main.js")).Output;
+
+        Assert.Equal("Solution 'contoso_core' holds web resource 'cts_/main.js' already; left it unchanged.", output.Trim());
+        Assert.Contains("uniquename eq 'contoso_core'", Uri.UnescapeDataString(_dv.Http.Requests[1].Uri.Query), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Add_component_describes_a_table_shell()
+    {
+        _dv.Http.Respond(HttpStatusCode.OK, Page(SolutionJson()))
+            .Respond(HttpStatusCode.OK, Page(SchemaResponses.Table("account", custom: false)))
+            .Respond(HttpStatusCode.OK, Page())
+            .Respond(HttpStatusCode.OK, "{}");
+
+        var output = (await _dv.RunOkAsync("solution", "add-component", "--table", "account", "--solution", "contoso_core")).Output;
+
+        Assert.Equal(
+            "Added table 'account' to solution 'contoso_core' as a shell, without its columns, forms, views or properties.",
+            output.Trim());
+    }
+
+    [Fact]
+    public async Task Add_component_refuses_a_managed_solution()
+    {
+        _dv.Http.Respond(HttpStatusCode.OK, Page(SolutionJson(managed: true)));
+
+        var result = await _dv.RunAsync("solution", "add-component", "--table", "account", "--solution", "contoso_core", "--json");
+
+        Assert.Equal(2, result.ExitCode);
+        Assert.Contains("is managed", result.Json().GetProperty("error").GetProperty("message").GetString(), StringComparison.Ordinal);
+        Assert.Single(_dv.Http.Requests);
+    }
+
+    [Theory]
+    [InlineData]
+    [InlineData("--form", FormId, "--table", "account")]
+    [InlineData("--form", "not-a-guid")]
+    [InlineData("--include-required")]
+    public async Task Add_component_needs_exactly_one_valid_component(params string[] options)
+    {
+        var result = await _dv.RunAsync(["solution", "add-component", "--solution", "contoso_core", .. options, "--json"]);
+
+        Assert.Equal(2, result.ExitCode);
+        Assert.Equal("usage", result.Json().GetProperty("error").GetProperty("kind").GetString());
+        Assert.Empty(_dv.Http.Requests);
     }
 
     private async Task SelectCoreAsync()

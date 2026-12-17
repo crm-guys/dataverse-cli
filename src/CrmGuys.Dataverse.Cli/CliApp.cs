@@ -59,6 +59,7 @@ internal static class CliApp
             TableCommands.Create(globals, services),
             ColumnCommands.Create(globals, services),
             ChoiceCommands.Create(globals, services),
+            PublishCommand.Create(globals, services),
             RecordCommands.Create(globals, services),
         };
         globals.AddTo(root);
