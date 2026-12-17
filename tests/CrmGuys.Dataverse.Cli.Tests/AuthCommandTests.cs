@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json;
+using CrmGuys.Dataverse.Core.Authentication;
 using CrmGuys.Dataverse.Core.Profiles;
 using CrmGuys.Dataverse.Core.WebApi;
 using Microsoft.Identity.Client;
@@ -218,6 +219,81 @@ public sealed class AuthCommandTests : IDisposable
     }
 
     [Fact]
+    public async Task Broker_login_signs_in_through_the_windows_broker_and_records_it()
+    {
+        var result = await _dv.RunOkAsync("auth", "login", "--mode", "broker", "--client-id", "sdk-sample", "--tenant", DvHarness.Tenant, "--json");
+
+        Assert.Equal("broker", result.Json().GetProperty("auth").GetProperty("mode").GetString());
+        Assert.True(Assert.Single(_dv.Identity.SignIns).App.UsesBroker);
+        Assert.Contains("Opening the Windows sign-in for https://contoso.crm4.dynamics.com", result.Error, StringComparison.Ordinal);
+        Assert.Equal(AuthMode.Broker, new ProfileStore(_dv.Home).Get("dev").Auth?.Mode);
+    }
+
+    [Fact]
+    public async Task A_later_login_keeps_signing_in_through_the_broker()
+    {
+        await _dv.RunOkAsync("auth", "login", "--mode", "broker", "--client-id", "sdk-sample", "--tenant", DvHarness.Tenant);
+
+        await _dv.RunOkAsync("auth", "login", "--tenant", DvHarness.Tenant);
+
+        Assert.True(_dv.Identity.SignIns[1].App.UsesBroker);
+        Assert.Equal(new Guid(SdkSample), _dv.Identity.SignIns[1].App.ClientId);
+    }
+
+    [Fact]
+    public async Task The_unencrypted_cache_opt_in_does_not_apply_to_the_broker()
+    {
+        var result = await _dv.RunAsync("auth", "login", "--mode", "broker", "--client-id", "sdk-sample", "--allow-unencrypted-token-cache", "--json");
+
+        Assert.Equal(2, result.ExitCode);
+        Assert.Contains("Windows keeps the tokens", result.Json().GetProperty("error").GetProperty("message").GetString(), StringComparison.Ordinal);
+        Assert.Empty(_dv.Identity.SignIns);
+    }
+
+    [Fact]
+    public async Task Broker_login_on_a_machine_without_the_broker_is_a_usage_error()
+    {
+        _dv.Identity.SupportsBroker = false;
+
+        var result = await _dv.RunAsync("auth", "login", "--mode", "broker", "--client-id", "sdk-sample", "--tenant", DvHarness.Tenant, "--json");
+
+        Assert.Equal(2, result.ExitCode);
+        Assert.Contains("works on Windows only", result.Json().GetProperty("error").GetProperty("message").GetString(), StringComparison.Ordinal);
+        Assert.Empty(_dv.Identity.SignIns);
+    }
+
+    [Fact]
+    public async Task A_tenant_that_requires_a_managed_device_gets_the_broker_login()
+    {
+        _dv.Identity.SignInFailure = new MsalServiceException("access_denied", "AADSTS53000: Device is not in required device state: compliant.");
+
+        var result = await _dv.RunAsync("auth", "login", "--client-id", "sdk-sample", "--tenant", DvHarness.Tenant, "--json");
+
+        Assert.Equal(1, result.ExitCode);
+        var error = result.Json().GetProperty("error");
+        Assert.Equal("managedDeviceRequired", error.GetProperty("kind").GetString());
+        Assert.Equal("AADSTS53000", error.GetProperty("entraErrorCode").GetString());
+        Assert.Equal("dv auth login --profile dev --mode broker", error.GetProperty("loginCommand").GetString());
+        Assert.Contains("  dv auth login --profile dev --mode broker", result.Error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Status_of_a_broker_profile_says_that_windows_keeps_the_tokens()
+    {
+        await _dv.RunOkAsync("auth", "login", "--mode", "broker", "--client-id", "sdk-sample", "--tenant", DvHarness.Tenant);
+
+        var auth = (await _dv.RunOkAsync("auth", "status")).Output;
+        var overview = (await _dv.RunOkAsync("status")).Output;
+
+        Assert.Contains("Sign-in:      broker", auth, StringComparison.Ordinal);
+        Assert.Contains("Account:      someone@contoso.com", auth, StringComparison.Ordinal);
+        Assert.Contains("Token cache:  kept by Windows (sign-in broker)", auth, StringComparison.Ordinal);
+        Assert.Contains("Signed in:    yes", auth, StringComparison.Ordinal);
+        Assert.Contains("Sign-in:      broker, someone@contoso.com (app sdk-sample)", overview, StringComparison.Ordinal);
+        Assert.All(_dv.Identity.SilentRequests, request => Assert.Equal("dv-dev.broker", request.App.Cache.Name));
+    }
+
+    [Fact]
     public async Task Logout_signs_out_and_status_then_says_so()
     {
         await _dv.SignInAsync();
@@ -226,7 +302,7 @@ public sealed class AuthCommandTests : IDisposable
         var status = (await _dv.RunOkAsync("auth", "status", "--json")).Json();
 
         Assert.True(logout.GetProperty("wasSignedIn").GetBoolean());
-        Assert.Equal("dv-dev", Assert.Single(_dv.Identity.SignOuts).Cache.Name);
+        Assert.Equal("dv-dev", Assert.Single(_dv.Identity.SignOuts).App.Cache.Name);
         Assert.False(status.GetProperty("signedIn").GetBoolean());
         Assert.Equal("signInRequired", status.GetProperty("problem").GetString());
         Assert.Equal(SdkSample, status.GetProperty("auth").GetProperty("clientId").GetString());

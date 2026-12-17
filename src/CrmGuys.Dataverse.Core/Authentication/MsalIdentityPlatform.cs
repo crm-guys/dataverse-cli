@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Runtime.CompilerServices;
 using Azure.Core;
 using Microsoft.Identity.Client;
+using Microsoft.Identity.Client.Broker;
 using Microsoft.Identity.Client.Extensions.Msal;
 
 namespace CrmGuys.Dataverse.Core.Authentication;
@@ -10,6 +11,8 @@ namespace CrmGuys.Dataverse.Core.Authentication;
 /// The identity platform through MSAL: the system browser with a loopback redirect to
 /// <c>http://localhost</c>, and MSAL's persistent cache, encrypted with DPAPI on Windows, the
 /// keychain on macOS and the keyring on Linux. Unencrypted only on Linux, and only when allowed.
+/// Apps that use the broker sign in through WAM on Windows, which keeps their tokens; their cache
+/// keeps only the account.
 /// </summary>
 internal sealed class MsalIdentityPlatform : IIdentityPlatform
 {
@@ -21,6 +24,9 @@ internal sealed class MsalIdentityPlatform : IIdentityPlatform
     private readonly ConditionalWeakTable<ClientSecretApp, IConfidentialClientApplication> _confidentialApps = [];
 
     /// <inheritdoc/>
+    public bool SupportsBroker => OperatingSystem.IsWindows();
+
+    /// <inheritdoc/>
     public async Task<SignedInAccount> SignInInteractiveAsync(InteractiveSignIn request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -30,17 +36,16 @@ internal sealed class MsalIdentityPlatform : IIdentityPlatform
             .ExecuteAsync(cancellationToken).ConfigureAwait(false);
         var signedIn = result.Account.HomeAccountId.Identifier;
 
-        foreach (var other in await app.GetAccountsAsync().ConfigureAwait(false))
+        // removing a broker account would sign it out of the app in Windows, for other profiles too
+        if (!request.App.UsesBroker)
         {
-            if (other.HomeAccountId.Identifier != signedIn)
+            foreach (var other in await app.GetAccountsAsync().ConfigureAwait(false))
             {
-                await app.RemoveAsync(other).ConfigureAwait(false);
+                if (other.HomeAccountId.Identifier != signedIn)
+                {
+                    await app.RemoveAsync(other).ConfigureAwait(false);
+                }
             }
-        }
-
-        if (request.Replaces is { } replaced && replaced.ClientId != request.App.ClientId)
-        {
-            await SignOutAsync(replaced, cancellationToken).ConfigureAwait(false);
         }
 
         return new SignedInAccount(result.Account.Username, signedIn);
@@ -70,7 +75,7 @@ internal sealed class MsalIdentityPlatform : IIdentityPlatform
     }
 
     /// <inheritdoc/>
-    public async Task SignOutAsync(CachedApp app, CancellationToken cancellationToken)
+    public async Task SignOutAsync(CachedApp app, string? homeAccountId, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(app);
         IPublicClientApplication client;
@@ -84,7 +89,17 @@ internal sealed class MsalIdentityPlatform : IIdentityPlatform
             return;
         }
 
-        foreach (var account in await client.GetAccountsAsync().ConfigureAwait(false))
+        IEnumerable<IAccount> accounts;
+        if (homeAccountId is null)
+        {
+            accounts = await client.GetAccountsAsync().ConfigureAwait(false);
+        }
+        else
+        {
+            accounts = await client.GetAccountAsync(homeAccountId).ConfigureAwait(false) is { } account ? [account] : [];
+        }
+
+        foreach (var account in accounts)
         {
             cancellationToken.ThrowIfCancellationRequested();
             await client.RemoveAsync(account).ConfigureAwait(false);
@@ -156,10 +171,16 @@ internal sealed class MsalIdentityPlatform : IIdentityPlatform
     private static async Task<IPublicClientApplication> CreatePublicAppAsync(CachedApp app)
     {
         var helper = await CreateCacheHelperAsync(app.Cache).ConfigureAwait(false);
-        var client = PublicClientApplicationBuilder.Create(app.ClientId.ToString())
-            .WithAuthority(AzureCloudInstance.AzurePublic, app.TenantId)
-            .WithRedirectUri(RedirectUri)
-            .Build();
+        var builder = PublicClientApplicationBuilder.Create(app.ClientId.ToString())
+            .WithAuthority(AzureCloudInstance.AzurePublic, app.TenantId);
+
+        // the broker lists no accounts, so a later run finds the profile's account only in the cache
+        var client = app.UsesBroker
+            ? builder.WithDefaultRedirectUri()
+                .WithParentActivityOrWindow(ConsoleWindow.Handle)
+                .WithBroker(new BrokerOptions(BrokerOptions.OperatingSystems.Windows) { Title = "dv" })
+                .Build()
+            : builder.WithRedirectUri(RedirectUri).Build();
         helper.RegisterCache(client.UserTokenCache);
         return client;
     }

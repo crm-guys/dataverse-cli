@@ -2,6 +2,7 @@ using System.CommandLine;
 using System.Globalization;
 using System.Text.Json;
 using CrmGuys.Dataverse.Core;
+using CrmGuys.Dataverse.Core.Customizations;
 using CrmGuys.Dataverse.Core.Records;
 
 namespace CrmGuys.Dataverse.Cli.Commands;
@@ -40,9 +41,13 @@ internal static class RecordCommands
         {
             Description = "Add formatted values, such as choice labels, as '<column>@OData.Community.Display.V1.FormattedValue' annotations.",
         };
+        var unpublished = new Option<bool>("--unpublished")
+        {
+            Description = $"Read the unpublished versions, drafts included, of {string.Join(", ", DraftService.TableNames)} records. OData only.",
+        };
         var command = new Command("query", "Query records with OData (--table) or FetchXML (--fetchxml), reading every page.")
         {
-            table, select, filter, orderBy, expand, top, fetchXml, formatted,
+            table, select, filter, orderBy, expand, top, fetchXml, formatted, unpublished,
         };
         command.SetHandler(globals, services, async (context, cancellationToken) =>
         {
@@ -60,6 +65,11 @@ internal static class RecordCommands
                 throw new InputException("--select, --filter, --orderby, --expand and --top apply to OData queries; put them into the FetchXML query instead.");
             }
 
+            if (fetch is not null && result.GetValue(unpublished))
+            {
+                throw new InputException("--unpublished works with OData queries only: pass --table instead of --fetchxml.");
+            }
+
             var columns = (result.GetValue(select) ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
             var client = context.Connect(context.RequireTarget());
             var service = new RecordService(client);
@@ -74,6 +84,7 @@ internal static class RecordCommands
                         Expand = result.GetValue(expand),
                         Top = result.GetValue(top),
                         FormattedValues = result.GetValue(formatted),
+                        Unpublished = result.GetValue(unpublished),
                     },
                     cancellationToken).ConfigureAwait(false);
 
@@ -106,14 +117,25 @@ internal static class RecordCommands
         var table = TableOption();
         var id = new Option<Guid>("--id") { Description = "The ID of the record.", HelpName = "guid", Required = true };
         var (data, dataFile) = DataOptions();
-        var command = new Command("update", "Change columns of an existing record; never creates one.") { table, id, data, dataFile };
+        var overwriteDraft = new Option<bool>("--overwrite-draft")
+        {
+            Description = "Replace the unpublished draft of a form, view, chart or web resource even when it differs from the published version.",
+        };
+        var command = new Command(
+            "update",
+            "Change columns of an existing record; never creates one. "
+                + "A form, view, chart or web resource whose unpublished draft differs from the published version is left unchanged unless --overwrite-draft is given.")
+        {
+            table, id, data, dataFile, overwriteDraft,
+        };
         command.SetHandler(globals, services, async (context, cancellationToken) =>
         {
             var values = ReadData(context, data, dataFile);
             var client = context.Connect(context.RequireTarget());
             var logicalName = context.ParseResult.GetRequiredValue(table);
             var recordId = context.ParseResult.GetRequiredValue(id);
-            await new RecordService(client).UpdateAsync(logicalName, recordId, values, cancellationToken).ConfigureAwait(false);
+            await new RecordService(client).UpdateAsync(logicalName, recordId, values, context.ParseResult.GetValue(overwriteDraft), cancellationToken)
+                .ConfigureAwait(false);
 
             context.WriteResult(new { table = logicalName, id = recordId }, output => output.WriteLine($"Updated record {recordId} of table '{logicalName}'."));
         });

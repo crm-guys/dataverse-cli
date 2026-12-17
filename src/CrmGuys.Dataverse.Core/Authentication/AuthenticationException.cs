@@ -6,7 +6,7 @@ public enum AuthenticationFailure
     /// <summary>Entra rejected the sign-in or the token request for a reason not listed here.</summary>
     Failed,
 
-    /// <summary>The person cancelled the sign-in in the browser.</summary>
+    /// <summary>The person cancelled the sign-in in the browser or the broker's window.</summary>
     SignInCancelled,
 
     /// <summary>The tenant has not approved the app; <see cref="AuthenticationException.Approval"/> says how to get past it.</summary>
@@ -20,6 +20,12 @@ public enum AuthenticationFailure
 
     /// <summary>The tenant of the environment could not be found.</summary>
     TenantNotFound,
+
+    /// <summary>
+    /// Conditional Access requires a compliant or domain-joined device, and the sign-in through the
+    /// browser did not show Entra the device; the Windows sign-in broker does.
+    /// </summary>
+    ManagedDeviceRequired,
 }
 
 /// <summary>Signing in or getting a token failed.</summary>

@@ -51,9 +51,11 @@ internal static class StatusCommand
     {
         null => "(not signed in yet; see 'dv auth login')",
         { Mode: AuthMode.ClientSecret } => $"client secret, app {auth.ClientId}",
-        { Account: { } account } => $"interactive, {account.Username} (app {App(auth.ClientId)})",
-        _ => $"interactive, signed out (app {App(auth.ClientId)})",
+        { Account: { } account } => $"{PersonMode(auth)}, {account.Username} (app {App(auth.ClientId)})",
+        _ => $"{PersonMode(auth)}, signed out (app {App(auth.ClientId)})",
     };
+
+    private static string PersonMode(ProfileAuth auth) => auth.Mode == AuthMode.Broker ? "broker" : "interactive";
 
     private static string App(Guid clientId) => ClientIds.AliasOf(clientId) ?? clientId.ToString();
 }

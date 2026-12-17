@@ -107,11 +107,12 @@ A profile named by one of these that does not exist is an error; `dv` does not f
 
 ### Authentication
 
-Every profile signs in one of two ways, recorded in the profile by `dv auth login`. `dv` never picks the mode on its own.
+Every profile signs in one of three ways, recorded in the profile by `dv auth login`. `dv` never picks the mode on its own.
 
 | Mode | For | Who acts in Dataverse | Tokens |
 |---|---|---|---|
 | Interactive | People on a workstation | You, with your own security roles | MSAL's encrypted token cache, one per profile |
+| Broker | People on Windows, where the tenant requires a compliant device | You, with your own security roles | Kept by Windows, bound to the device; MSAL's encrypted cache keeps only the account |
 | Client secret | Pipelines | An app registration, as a Dataverse application user | Memory only |
 
 ```powershell
@@ -138,6 +139,14 @@ Or sign in with the app of Microsoft's Dataverse SDK sample instead:
 ```
 
 Tokens are cached by MSAL in its encrypted cache: with DPAPI on Windows, in the keychain on macOS and in the keyring (libsecret) on Linux. Where no keyring is available, `dv auth login` fails rather than keep tokens unencrypted. Pass `--allow-unencrypted-token-cache` to accept an unencrypted cache file on such a machine; the profile records the choice.
+
+**Broker sign-in** (`--mode broker`, Windows only) signs you in through the Windows sign-in broker (WAM) instead of the browser, as `pac` does. The broker shows Entra which device you sign in from, so it gets past Conditional Access policies that require a compliant or domain-joined device. A browser sign-in fails there with AADSTS53000 or AADSTS53001, and when the error reaches `dv`, it prints the broker login.
+
+```powershell
+dv auth login --mode broker --client-id <app-client-id>
+```
+
+The app registration needs the redirect URI `ms-appx-web://microsoft.aad.brokerplugin/<client-id>` under *Mobile and desktop applications*; `sdk-sample` has it. Without it, Entra refuses with AADSTS50011 and `dv` names the URI to add. Windows keeps the tokens, bound to the device; the profile's encrypted cache keeps only the account, so `--allow-unencrypted-token-cache` does not apply. `dv auth logout` signs the account out of the app in Windows, but your Windows sign-in stays, so the next login may not ask for a password. The broker needs a signed-in Windows session: pipelines keep using client secret sign-in.
 
 **Client secret sign-in** uses your own app registration, set up as an application user in the environment. `dv` reads the secret only from the environment variable `DV_CLIENT_SECRET` and never stores it; there is no command-line option for it, because command lines end up in logs. `sdk-sample` is refused: a client secret belongs to your app.
 
@@ -212,12 +221,15 @@ A component the solution holds already, on its own or through its table with all
 ### Publishing
 
 ```powershell
+dv publish --table account --dry-run          # list the drafts that would go live, publish nothing
 dv publish --table account                    # repeat --table, --choice and --web-resource as needed
 dv publish --web-resource cts_/main.js --choice cts_priority
 dv publish --all                              # all customizations, as a system job that dv waits for
 ```
 
-Changes to forms, views, labels and web resources reach users only once they are published, and a solution export contains only published customizations. Forms, views, columns and ribbon changes are published through their table: `dv publish --table account` publishes every unpublished change to account, including those of other people. `dv publish` checks that every table, choice and web resource exists, then publishes them in one request. `--all` can take several minutes in a large environment, longer than a request stays open, so it runs as a system job and `dv` checks every 5 seconds whether the job is done. Dataverse runs one customization at a time. While another one runs, such as a solution import or someone else's publish, `dv publish` waits and tries again for about 10 minutes before it gives up.
+Changes to forms, views, labels and web resources reach users only once they are published, and a solution export contains only published customizations. Forms, views, columns and ribbon changes are published through their table: `dv publish --table account` publishes every unpublished change to account, including those of other people. `dv publish` checks that every table, choice and web resource exists, then publishes them in one request.
+
+Before it publishes, `dv publish` lists the drafts that go live: forms, views and charts of each table, and each web resource, whose unpublished version differs from the published one. `--dry-run` stops there. With `--json`, the list is `drafts`, each with `kind` (`form`, `view`, `chart` or `webResource`), `id`, `name`, `table` and the `changed` columns (`formxml`; `fetchxml` and `layoutxml`; `datadescription` and `presentationdescription`; `content`). The list leaves out drafts of columns, table properties, the ribbon and choices, which Dataverse does not show this way; `draftsCover` names the kinds it covers. Dataverse returns a published form with its labels in your language only, so a draft that changes labels in other languages alone is not listed. `--all` can take several minutes in a large environment, longer than a request stays open, so it runs as a system job and `dv` checks every 5 seconds whether the job is done. Dataverse runs one customization at a time. While another one runs, such as a solution import or someone else's publish, `dv publish` waits and tries again for about 10 minutes before it gives up.
 
 ### Labels and languages
 
@@ -281,9 +293,18 @@ dv record update --table account --id <guid> --data-file changes.json
 
 Tables are given by logical name. `dv record query` reads every page, up to `--top` records; FetchXML queries are paged with the paging cookie unless they set `top` or `page`. `--formatted-values` adds Dataverse's formatted values, such as choice labels, as annotations; the text output shows them in place of the raw values. With `--json`, the result is `{"table": "account", "count": 1, "records": [...]}`, with the records as the Web API returns them. Values for `create` and `update` are a JSON object as the Web API takes it, including `@odata.bind` for lookups. `dv record update` never creates a record. `dv record create` is not idempotent: every run creates a record.
 
+Forms (`systemform`), views (`savedquery`), charts (`savedqueryvisualization`) and web resources (`webresource`) have an unpublished version that people change in the maker portal, and `dv record query` reads the published one. `--unpublished` reads the unpublished version, drafts included. `dv record update` on one of these tables replaces the draft, so it first compares the draft with the published version (with the same limits as `dv publish`). When they differ, possibly because of someone else's work in progress, it changes nothing and fails with error kind `unpublishedChanges`, naming the `columns` that differ. `--overwrite-draft` replaces the draft anyway.
+
+```powershell
+dv record query --table systemform --unpublished --select formid,name,formxml --filter "formid eq <guid>"
+dv record update --table systemform --id <guid> --data-file form.json --overwrite-draft
+```
+
 ### Scripting
 
 Every command accepts `--profile` and `--json`. With `--json`, standard output receives exactly one JSON document: the result, or on failure an error object such as `{"error": {"kind": "dataverse", "message": "...", "status": 403, "code": "0x80040220"}}`. Messages for people go to standard error.
+
+Output written to a file or a pipe is UTF-8, also on Windows, whatever code page the console has; a console shows every character as it is. PowerShell decodes the output of programs with the console's code page, so run `[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new()` before reading `dv` output into a variable or a cmdlet, as for other programs that write UTF-8.
 
 | Exit code | Meaning |
 |---|---|
@@ -299,6 +320,7 @@ The `kind` of the error object says what failed:
 | `configuration` | 2 | Environment variables are missing or invalid; `variables` names them |
 | `profile` | 1 | No profile is selected, or the selected one does not exist |
 | `conflict` | 1 | A table, column or choice to create exists as a different kind of component |
+| `unpublishedChanges` | 1 | `dv record update` would replace a draft of a form, view, chart or web resource that differs from the published version; `table`, `id`, `name` and `columns` describe it |
 | `signInRequired` | 1 | The profile has not signed in, or its sign-in has expired; run `dv auth login` |
 | `signInCancelled` | 1 | The sign-in was cancelled in the browser |
 | `approvalRequired` | 1 | The tenant has not approved the app; `adminConsentUrl` and `loginCommand` are the ways out |

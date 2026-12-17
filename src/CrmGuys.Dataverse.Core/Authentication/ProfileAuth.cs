@@ -8,11 +8,17 @@ public enum AuthMode
 
     /// <summary>An app registration signs in with a client secret from <c>DV_CLIENT_SECRET</c>; tokens stay in memory.</summary>
     ClientSecret,
+
+    /// <summary>
+    /// A person signs in through the Windows sign-in broker (WAM), which shows Entra the device;
+    /// Windows keeps the tokens, MSAL's encrypted cache only the account. Windows only.
+    /// </summary>
+    Broker,
 }
 
 /// <summary>
-/// How a profile signs in: the mode, the app registration and the tenant, and for interactive
-/// sign-in the account that signed in. Never holds tokens or secrets.
+/// How a profile signs in: the mode, the app registration and the tenant, and when a person signs
+/// in, their account. Never holds tokens or secrets.
 /// </summary>
 /// <param name="Mode">The sign-in mode.</param>
 /// <param name="ClientId">The client ID of the app registration that tokens are issued to.</param>
@@ -20,8 +26,8 @@ public enum AuthMode
 public sealed record ProfileAuth(AuthMode Mode, Guid ClientId, Guid TenantId)
 {
     /// <summary>
-    /// Gets the account that signed in interactively, or <see langword="null"/> for client secret
-    /// sign-in and after signing out.
+    /// Gets the account that signed in through the browser or the broker, or <see langword="null"/>
+    /// for client secret sign-in and after signing out.
     /// </summary>
     public ProfileAccount? Account { get; init; }
 
@@ -32,7 +38,7 @@ public sealed record ProfileAuth(AuthMode Mode, Guid ClientId, Guid TenantId)
     public bool AllowUnencryptedTokenCache { get; init; }
 }
 
-/// <summary>The account that signed in interactively. Identifies the account; holds no tokens.</summary>
+/// <summary>The account a person signed in with. Identifies the account; holds no tokens.</summary>
 /// <param name="Username">The sign-in name, such as <c>someone@contoso.com</c>.</param>
 /// <param name="HomeAccountId">MSAL's identifier of the account in the token cache.</param>
 public sealed record ProfileAccount(string Username, string HomeAccountId);
