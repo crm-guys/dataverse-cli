@@ -170,13 +170,20 @@ public sealed class DataverseClient
     /// <exception cref="DataverseException">The request failed or the body is not the expected JSON.</exception>
     public async Task<T> InvokeAsync<T>(string action, object parameters, bool longRunning, CancellationToken cancellationToken)
     {
-        using var request = new HttpRequestMessage(HttpMethod.Post, Relative(action))
-        {
-            Content = JsonContent.Create(parameters, options: JsonOptions),
-        };
-        request.Options.Set(DataverseRequest.LongRunning, longRunning);
-        using var response = await SendAsync(request, cancellationToken).ConfigureAwait(false);
+        using var response = await PostActionAsync(action, parameters, longRunning, cancellationToken).ConfigureAwait(false);
         return await ReadAsync<T>(response, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Calls an unbound action that answers without a body, such as <c>PublishXml</c>.</summary>
+    /// <param name="action">The action name.</param>
+    /// <param name="parameters">The parameters of the action, serialized as JSON.</param>
+    /// <param name="longRunning">Whether the request may take <see cref="DataverseClientOptions.LongRunningAttemptTimeout"/>, as metadata changes do.</param>
+    /// <param name="cancellationToken">Cancels the request.</param>
+    /// <returns>A task that completes when the action is done.</returns>
+    /// <exception cref="DataverseException">The request failed.</exception>
+    public async Task InvokeAsync(string action, object parameters, bool longRunning, CancellationToken cancellationToken)
+    {
+        using var response = await PostActionAsync(action, parameters, longRunning, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>Deletes a record or metadata item.</summary>
@@ -240,6 +247,16 @@ public sealed class DataverseClient
             && baseAddress.IsBaseOf(nextLink)
                 ? baseAddress.MakeRelativeUri(nextLink)
                 : throw new DataverseException($"Dataverse answered with a next link outside the environment: {nextLink}");
+    }
+
+    private async Task<HttpResponseMessage> PostActionAsync(string action, object parameters, bool longRunning, CancellationToken cancellationToken)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, Relative(action))
+        {
+            Content = JsonContent.Create(parameters, options: JsonOptions),
+        };
+        request.Options.Set(DataverseRequest.LongRunning, longRunning);
+        return await SendAsync(request, cancellationToken).ConfigureAwait(false);
     }
 
     private async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
