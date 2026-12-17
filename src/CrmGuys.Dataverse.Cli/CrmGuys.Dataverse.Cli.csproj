@@ -33,4 +33,13 @@
     <InternalsVisibleTo Include="CrmGuys.Dataverse.Cli.Tests" />
   </ItemGroup>
 
+  <!-- dv turns the sign-in broker on for Windows only, so MSAL never loads its native library
+       elsewhere; the Linux and macOS builds would add about 19 MB to the tool package. -->
+  <Target Name="RemoveUnusedBrokerRuntimes" AfterTargets="ResolvePackageAssets">
+    <ItemGroup>
+      <RuntimeTargetsCopyLocalItems Remove="@(RuntimeTargetsCopyLocalItems)"
+        Condition="'%(RuntimeTargetsCopyLocalItems.NuGetPackageId)' == 'Microsoft.Identity.Client.NativeInterop' and !$([System.String]::Copy('%(RuntimeTargetsCopyLocalItems.RuntimeIdentifier)').StartsWith('win'))" />
+    </ItemGroup>
+  </Target>
+
 </Project>

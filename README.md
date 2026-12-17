@@ -107,11 +107,12 @@ A profile named by one of these that does not exist is an error; `dv` does not f
 
 ### Authentication
 
-Every profile signs in one of two ways, recorded in the profile by `dv auth login`. `dv` never picks the mode on its own.
+Every profile signs in one of three ways, recorded in the profile by `dv auth login`. `dv` never picks the mode on its own.
 
 | Mode | For | Who acts in Dataverse | Tokens |
 |---|---|---|---|
 | Interactive | People on a workstation | You, with your own security roles | MSAL's encrypted token cache, one per profile |
+| Broker | People on Windows, where the tenant requires a compliant device | You, with your own security roles | Kept by Windows, bound to the device; MSAL's encrypted cache keeps only the account |
 | Client secret | Pipelines | An app registration, as a Dataverse application user | Memory only |
 
 ```powershell
@@ -138,6 +139,14 @@ Or sign in with the app of Microsoft's Dataverse SDK sample instead:
 ```
 
 Tokens are cached by MSAL in its encrypted cache: with DPAPI on Windows, in the keychain on macOS and in the keyring (libsecret) on Linux. Where no keyring is available, `dv auth login` fails rather than keep tokens unencrypted. Pass `--allow-unencrypted-token-cache` to accept an unencrypted cache file on such a machine; the profile records the choice.
+
+**Broker sign-in** (`--mode broker`, Windows only) signs you in through the Windows sign-in broker (WAM) instead of the browser, as `pac` does. The broker shows Entra which device you sign in from, so it gets past Conditional Access policies that require a compliant or domain-joined device. A browser sign-in fails there with AADSTS53000 or AADSTS53001, and when the error reaches `dv`, it prints the broker login.
+
+```powershell
+dv auth login --mode broker --client-id <app-client-id>
+```
+
+The app registration needs the redirect URI `ms-appx-web://microsoft.aad.brokerplugin/<client-id>` under *Mobile and desktop applications*; `sdk-sample` has it. Without it, Entra refuses with AADSTS50011 and `dv` names the URI to add. Windows keeps the tokens, bound to the device; the profile's encrypted cache keeps only the account, so `--allow-unencrypted-token-cache` does not apply. `dv auth logout` signs the account out of the app in Windows, but your Windows sign-in stays, so the next login may not ask for a password. The broker needs a signed-in Windows session: pipelines keep using client secret sign-in.
 
 **Client secret sign-in** uses your own app registration, set up as an application user in the environment. `dv` reads the secret only from the environment variable `DV_CLIENT_SECRET` and never stores it; there is no command-line option for it, because command lines end up in logs. `sdk-sample` is refused: a client secret belongs to your app.
 

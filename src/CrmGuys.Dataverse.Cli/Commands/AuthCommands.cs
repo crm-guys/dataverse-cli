@@ -10,6 +10,7 @@ namespace CrmGuys.Dataverse.Cli.Commands;
 internal static class AuthCommands
 {
     private const string InteractiveMode = "interactive";
+    private const string BrokerMode = "broker";
     private const string ClientSecretMode = "client-secret";
 
     /// <summary>Creates <c>dv auth</c> with its subcommands.</summary>
@@ -59,15 +60,21 @@ internal static class AuthCommands
             return await auth.LoginClientSecretAsync(profile, new ClientSecretLogin(id, tenantId), cancellationToken).ConfigureAwait(false);
         }
 
+        var broker = SelectedMode(context, profile, options) == BrokerMode;
+        if (broker && context.ParseResult.GetValue(options.AllowUnencrypted))
+        {
+            throw new InputException("--allow-unencrypted-token-cache applies to sign-in through the browser only; with --mode broker, Windows keeps the tokens.");
+        }
+
         var interactiveId = rawClientId is not null
             ? ClientIds.ParseForInteractive(rawClientId)
-            : profile.Auth is { Mode: AuthMode.Interactive } interactive
-                ? interactive.ClientId
+            : profile.Auth is { Mode: AuthMode.Interactive or AuthMode.Broker } person
+                ? person.ClientId
                 : throw new InputException(
                     "Pass --client-id: dv has no app registration of its own yet. Use --client-id <guid> for an app registration of your tenant, "
                     + $"or --client-id {ClientIds.SdkSampleAlias} for the app of Microsoft's Dataverse SDK sample ({ClientIds.SdkSample}), "
                     + $"for example: {CommandFailure.SdkSampleLoginCommand(profile.Name)}");
-        var login = new InteractiveLogin(interactiveId, tenantId, context.ParseResult.GetValue(options.AllowUnencrypted));
+        var login = new InteractiveLogin(interactiveId, tenantId, context.ParseResult.GetValue(options.AllowUnencrypted)) { UsesBroker = broker };
         return await auth.LoginInteractiveAsync(profile, login, context.Notice, cancellationToken).ConfigureAwait(false);
     }
 
@@ -77,7 +84,7 @@ internal static class AuthCommands
     /// <param name="options">The login options of the command.</param>
     /// <returns><see langword="true"/> for client secret sign-in.</returns>
     internal static bool UsesClientSecret(CommandContext context, Profile profile, LoginOptions options) =>
-        (context.ParseResult.GetValue(options.Mode) ?? ModeName(profile.Auth?.Mode)) == ClientSecretMode;
+        SelectedMode(context, profile, options) == ClientSecretMode;
 
     /// <summary>Describes a sign-in for people.</summary>
     /// <param name="profile">The signed-in profile.</param>
@@ -93,7 +100,9 @@ internal static class AuthCommands
     private static Command Login(GlobalOptions globals, IServiceProvider services)
     {
         var options = new LoginOptions();
-        var command = new Command("login", "Sign the profile in, interactively or with a client secret, and record how in the profile.");
+        var command = new Command(
+            "login",
+            "Sign the profile in through the browser, the Windows sign-in broker or with a client secret, and record how in the profile.");
         options.AddTo(command);
         command.SetHandler(globals, services, async (context, cancellationToken) =>
         {
@@ -161,10 +170,10 @@ internal static class AuthCommands
                         output.WriteLine($"Sign-in:      {auth.Mode}");
                         output.WriteLine($"App:          {auth.App}");
                         output.WriteLine($"Tenant:       {auth.TenantId}");
-                        if (auth.Mode == InteractiveMode)
+                        if (auth.Mode != ClientSecretMode)
                         {
                             output.WriteLine($"Account:      {auth.Account ?? "(signed out)"}");
-                            output.WriteLine($"Token cache:  {(auth.AllowUnencryptedTokenCache ? "encrypted where possible, else unencrypted (allowed)" : "encrypted")}");
+                            output.WriteLine($"Token cache:  {TokenCache(auth)}");
                         }
                     }
 
@@ -197,9 +206,18 @@ internal static class AuthCommands
     private static string? ModeName(AuthMode? mode) => mode switch
     {
         AuthMode.Interactive => InteractiveMode,
+        AuthMode.Broker => BrokerMode,
         AuthMode.ClientSecret => ClientSecretMode,
         _ => null,
     };
+
+    private static string SelectedMode(CommandContext context, Profile profile, LoginOptions options) =>
+        context.ParseResult.GetValue(options.Mode) ?? ModeName(profile.Auth?.Mode) ?? InteractiveMode;
+
+    private static string TokenCache(AuthDescription auth) =>
+        auth.Mode == BrokerMode ? "kept by Windows (sign-in broker)"
+        : auth.AllowUnencryptedTokenCache ? "encrypted where possible, else unencrypted (allowed)"
+        : "encrypted";
 
     private static Guid? ParseTenant(ArgumentResult result)
     {
@@ -214,7 +232,7 @@ internal static class AuthCommands
     }
 
     /// <summary>How a run signs in, as <c>dv auth</c> reports it.</summary>
-    /// <param name="Mode">The mode: <c>interactive</c> or <c>client-secret</c>.</param>
+    /// <param name="Mode">The mode: <c>interactive</c>, <c>broker</c> or <c>client-secret</c>.</param>
     /// <param name="ClientId">The client ID of the app.</param>
     /// <param name="ClientAlias">The alias of the client ID, if it has one.</param>
     /// <param name="TenantId">The tenant.</param>
@@ -276,11 +294,13 @@ internal static class AuthCommands
         {
             var mode = new Option<string?>("--mode")
             {
-                Description = $"'{InteractiveMode}' signs a person in through the browser; '{ClientSecretMode}' signs an app in with the secret in "
-                    + $"{EnvironmentVariables.ClientSecret}. Defaults to the profile's mode, or {InteractiveMode}.",
-                HelpName = $"{InteractiveMode}|{ClientSecretMode}",
+                Description = $"'{InteractiveMode}' signs a person in through the browser; '{BrokerMode}' through the Windows sign-in broker, "
+                    + "which shows Entra the device, for tenants that require a compliant device (Windows only); "
+                    + $"'{ClientSecretMode}' signs an app in with the secret in {EnvironmentVariables.ClientSecret}. "
+                    + $"Defaults to the profile's mode, or {InteractiveMode}.",
+                HelpName = $"{InteractiveMode}|{BrokerMode}|{ClientSecretMode}",
             };
-            mode.AcceptOnlyFromAmong(InteractiveMode, ClientSecretMode);
+            mode.AcceptOnlyFromAmong(InteractiveMode, BrokerMode, ClientSecretMode);
             return mode;
         }
     }

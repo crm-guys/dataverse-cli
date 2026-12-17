@@ -176,7 +176,7 @@ public sealed class ProfileCommandTests : IDisposable
         var fresh = new AffinityStore(_dv.Home);
         Assert.Null(fresh.Get("dev", "contoso.crm4.dynamics.com"));
         Assert.Equal("ARRAffinity=b", fresh.Get("test", "contoso.crm4.dynamics.com"));
-        Assert.Equal("dv-dev", Assert.Single(_dv.Identity.DeletedCaches).Name);
+        Assert.Equal(["dv-dev", "dv-dev.broker"], _dv.Identity.DeletedCaches.Select(c => c.Name));
     }
 
     [Fact]
