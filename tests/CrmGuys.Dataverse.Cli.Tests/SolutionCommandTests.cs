@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using CrmGuys.Dataverse.Core.Profiles;
 
 namespace CrmGuys.Dataverse.Cli.Tests;
@@ -7,6 +8,8 @@ namespace CrmGuys.Dataverse.Cli.Tests;
 public sealed class SolutionCommandTests : IDisposable
 {
     private const string FormId = "66666666-6666-6666-6666-666666666666";
+    private const string TableId = "33333333-3333-3333-3333-333333333333";
+    private const string UnknownId = "44444444-4444-4444-4444-444444444444";
 
     private const string PublisherJson =
         """{ "publisherid": "11111111-1111-1111-1111-111111111111", "uniquename": "contoso", "friendlyname": "Contoso", "customizationprefix": "cts", "customizationoptionvalueprefix": 12345, "description": null }""";
@@ -192,6 +195,72 @@ public sealed class SolutionCommandTests : IDisposable
     }
 
     [Fact]
+    public async Task List_components_writes_tables_with_their_parts_nested()
+    {
+        RespondWithTableAndForm();
+
+        var json = (await _dv.RunOkAsync("solution", "list-components", "--solution", "contoso_core", "--json")).Json();
+
+        Assert.Equal("contoso_core", json.GetProperty("solution").GetString());
+        var components = json.GetProperty("components").EnumerateArray().ToList();
+        var table = components[0];
+        Assert.Equal("table", table.GetProperty("type").GetString());
+        Assert.Equal(1, table.GetProperty("componentType").GetInt32());
+        Assert.Equal("account", table.GetProperty("name").GetString());
+        Assert.Equal("Account", table.GetProperty("displayName").GetString());
+        Assert.Equal("shell", table.GetProperty("behavior").GetString());
+        var form = Assert.Single(table.GetProperty("components").EnumerateArray());
+        Assert.Equal("form", form.GetProperty("type").GetString());
+        Assert.Equal(FormId, form.GetProperty("id").GetString());
+        Assert.Equal("Information", form.GetProperty("name").GetString());
+        Assert.False(form.TryGetProperty("displayName", out _));
+        Assert.False(form.TryGetProperty("behavior", out _));
+        Assert.False(form.TryGetProperty("components", out _));
+        var unknown = components[1];
+        Assert.Equal(JsonValueKind.Null, unknown.GetProperty("type").ValueKind);
+        Assert.Equal(12345, unknown.GetProperty("componentType").GetInt32());
+        Assert.Equal(JsonValueKind.Null, unknown.GetProperty("name").ValueKind);
+    }
+
+    [Fact]
+    public async Task List_components_writes_one_row_per_component_with_its_parent()
+    {
+        RespondWithTableAndForm();
+
+        var output = (await _dv.RunOkAsync("solution", "list-components", "--solution", "contoso_core")).Output;
+
+        var rows = output.TrimEnd().Split('\n').Select(line => Regex.Split(line.Trim(), " {2,}")).ToList();
+        Assert.Equal(["TYPE", "NAME", "PARENT", "BEHAVIOR", "ID"], rows[0]);
+        Assert.Equal(["table", "account", "shell", TableId], rows[1]);
+        Assert.Equal(["form", "Information", "account", FormId], rows[2]);
+        Assert.Equal(["12345", UnknownId], rows[3]);
+        Assert.Equal(4, rows.Count);
+    }
+
+    [Fact]
+    public async Task List_components_says_when_no_component_has_the_type()
+    {
+        _dv.Http.Respond(HttpStatusCode.OK, Page(SolutionJson()))
+            .Respond(HttpStatusCode.OK, Page());
+
+        var output = (await _dv.RunOkAsync("solution", "list-components", "--solution", "contoso_core", "--type", "webResource")).Output;
+
+        Assert.Equal("Solution 'contoso_core' holds no components of type 'webResource'.", output.Trim());
+    }
+
+    [Fact]
+    public async Task List_components_refuses_an_unknown_type()
+    {
+        _dv.Http.Respond(HttpStatusCode.OK, Page(SolutionJson()))
+            .Respond(HttpStatusCode.OK, Page());
+
+        var result = await _dv.RunAsync("solution", "list-components", "--solution", "contoso_core", "--type", "formx", "--json");
+
+        Assert.Equal(2, result.ExitCode);
+        Assert.Equal("usage", result.Json().GetProperty("error").GetProperty("kind").GetString());
+    }
+
+    [Fact]
     public async Task Add_component_adds_a_form_with_its_table_as_a_shell()
     {
         _dv.Http.Respond(HttpStatusCode.OK, Page(SolutionJson()))
@@ -269,6 +338,20 @@ public sealed class SolutionCommandTests : IDisposable
         Assert.Equal("usage", result.Json().GetProperty("error").GetProperty("kind").GetString());
         Assert.Empty(_dv.Http.Requests);
     }
+
+    private void RespondWithTableAndForm() =>
+        _dv.Http.Respond(HttpStatusCode.OK, Page(SolutionJson()))
+            .Respond(HttpStatusCode.OK, Page(
+                $$"""{ "solutioncomponentid": "10000000-0000-0000-0000-000000000001", "componenttype": 1, "objectid": "{{TableId}}", "rootcomponentbehavior": 2 }""",
+                $$"""
+                { "solutioncomponentid": "10000000-0000-0000-0000-000000000002", "componenttype": 60, "objectid": "{{FormId}}",
+                  "rootsolutioncomponentid": "10000000-0000-0000-0000-000000000001" }
+                """,
+                $$"""{ "solutioncomponentid": "10000000-0000-0000-0000-000000000003", "componenttype": 12345, "objectid": "{{UnknownId}}" }"""))
+            .Respond(HttpStatusCode.OK, Page())
+            .Respond(HttpStatusCode.OK, Page($$"""{ "LogicalName": "account", "MetadataId": "{{TableId}}", "DisplayName": { "UserLocalizedLabel": { "Label": "Account" } } }"""))
+            .Respond(HttpStatusCode.OK, Page("""{ "LogicalName": "systemform", "EntitySetName": "systemforms", "PrimaryIdAttribute": "formid", "PrimaryNameAttribute": "name" }"""))
+            .Respond(HttpStatusCode.OK, Page($$"""{ "formid": "{{FormId}}", "name": "Information" }"""));
 
     private async Task SelectCoreAsync()
     {

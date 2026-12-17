@@ -2,8 +2,9 @@
 name: dataverse
 description: >
   Microsoft Dataverse through the dv CLI. Use when creating or changing tables, columns or
-  choices; managing publishers, solutions, solution versions, profiles or sign-in; adding
-  existing forms, views, web resources or tables to a solution; publishing customizations;
+  choices; managing publishers, solutions, solution versions, profiles or sign-in; listing the
+  components of a solution or adding existing forms, views, web resources or tables to it;
+  publishing customizations;
   querying, creating or updating records; scripting dv in a pipeline; or reporting a dv bug or
   missing feature.
 ---
@@ -59,7 +60,7 @@ Every label option (`--display-name`, `--plural-name`, `--description`, `--optio
 
 ## Making changes
 
-Show the user every command that changes something, with all values filled in, and run it after they confirm. A table with several columns can be confirmed as one plan. Read-only commands (`status`, `list`, `metadata`, `record query`, `auth status`, `solution version get`) need no confirmation.
+Show the user every command that changes something, with all values filled in, and run it after they confirm. A table with several columns can be confirmed as one plan. Read-only commands (`status`, `list`, `metadata`, `record query`, `auth status`, `solution version get`, `solution list-components`) need no confirmation.
 
 ### Table
 
@@ -84,6 +85,8 @@ A create command whose component exists already succeeds and changes nothing, ex
 ### Existing components
 
 `dv solution add-component` puts a form, view, web resource or table that exists already into the solution without changing it, for example a form changed through the Web API. It works on unmanaged solutions only. A table goes in as a shell, and a form or view brings its table as a shell, so an export holds only what was added; never add a table with all its parts in its place. Get a form's ID with `dv record query --table systemform --select formid,name --filter "objecttypecode eq '<table>'"`, a view's with `--table savedquery` and `returnedtypecode`. Read `addedToSolution` and `tableAddedToSolution` in the result.
+
+`dv solution list-components --json` shows what a solution holds, for example to check an `add-component` or what an export will carry. Parts of a table or app are nested in its `components`; a table's `behavior` is `all`, `withoutSubcomponents` or `shell`. `--type form` (or `view`, `webResource`, `appsetting`, a type number) lists one type flat, each with its `parent`. A `null` type or name means dv could not resolve it; report the `componentType` and `id` as they are.
 
 ### Publishing
 

@@ -125,6 +125,14 @@ New, not ported:
 - `dv solution add-component` adds an existing form, view, web resource or table to an unmanaged solution without changing it. Tables go in as a shell (no subcomponents, no table metadata), and a form or view brings its table as a shell, so an export contains only what was added.
 - `dv publish` publishes tables, global choices and web resources in one `PublishXml` request, or everything with `--all` as a system job (`PublishAllXmlAsync`), because a synchronous `PublishAllXml` can outlast the connection. While another customization runs in the environment, it waits and tries again for about 10 minutes. Dataverse reports that case as status 429 with `SolutionConcurrencyFailure` (`0x80071151`), not with the `CustomizationLockEx` codes.
 
+## Solution contents (done)
+
+New, not ported:
+
+- `dv solution list-components` lists the components of a solution with type names, names and, for tables, their behavior (`rootcomponentbehavior` as `all`, `withoutSubcomponents` or `shell`), the parts of a table or app nested below it through `rootsolutioncomponentid`. It reads `solutioncomponent`, which is complete, and not the virtual table `msdyn_solutioncomponentsummaries` of the maker portal: on a solution with 26 components, that returned 9 rows without a filter and none of the forms, views or app settings.
+- Types with a fixed number are mapped in code. Type 80 (model-driven app) is not even in the `componenttype` choice, and `solutioncomponentdefinition` holds only 18 types below 10000, none of them the common ones. The others, whose numbers differ between environments, come from `solutioncomponentdefinition` and are named after their table (`primaryentityname`).
+- Names come from the definitions of tables, columns, keys, relationships and global choices, and from the records for everything else, through the table's primary name column or a fixed alternative where that is empty (app settings are named by their setting definition). Global choice definitions refuse `$filter`, so each is read on its own. Records are read with `Microsoft.Dynamics.CRM.In`, not `or`: `sitemaps` answers an `or` filter on its ID with only one of the site maps, and an unfiltered query with a single site map.
+
 ## Early preview
 
 `0.1.0-alpha.1`, with phases 1, 2 and 6, released before phase 4 so that people can try `dv` early. It is a prerelease: commands, options and `--json` output may change in any later release.

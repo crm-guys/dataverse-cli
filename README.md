@@ -184,6 +184,18 @@ dv solution version increment build    # major, minor, build or revision; later 
 
 The version commands work on the profile's solution; pass `--solution <unique-name>` for another one.
 
+### Components of a solution
+
+```powershell
+dv solution list-components                             # the profile's solution
+dv solution list-components --solution contoso_core --json
+dv solution list-components --type form                 # only forms, each with its table
+```
+
+`dv solution list-components` lists what a solution holds, managed or unmanaged: each component's type, name and ID. Forms, views, columns and the other parts of a table are nested below the table, the settings of a model-driven app below the app. A table's `behavior` says what it brings into an export: `all` (its properties and every part), `withoutSubcomponents` (its properties and the parts listed below it) or `shell` (only the parts listed below it). Importing a table with its properties overwrites the target's table properties; a shell leaves them alone.
+
+`--type` lists one type as a flat list, each component with the `parent` it belongs to. It takes the type names the list shows, such as `table`, `column`, `form`, `view`, `webResource`, `modelDrivenApp` or `appsetting`, or a component type number. Types numbered above 10000 differ between environments and are named after the table that holds them. A component without a name, or in a table the signed-in user may not read, is listed with its type number and ID.
+
 ### Existing components
 
 ```powershell
