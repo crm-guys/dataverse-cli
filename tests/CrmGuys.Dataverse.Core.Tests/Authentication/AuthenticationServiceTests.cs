@@ -45,7 +45,8 @@ public sealed class AuthenticationServiceTests : IDisposable
         var signIn = Assert.Single(_platform.SignIns);
         Assert.Equal(new CachedApp(ClientIds.SdkSample, Tenant, new TokenCacheOptions("dv-dev", false)), signIn.App);
         Assert.Equal(["https://contoso.crm4.dynamics.com/.default"], signIn.Scopes);
-        Assert.Null(signIn.Replaces);
+        Assert.False(signIn.App.UsesBroker);
+        Assert.Empty(_platform.SignOuts);
         var expected = new ProfileAuth(AuthMode.Interactive, ClientIds.SdkSample, Tenant)
         {
             Account = new ProfileAccount(FakeIdentityPlatform.Username, FakeIdentityPlatform.HomeAccountId),
@@ -75,7 +76,7 @@ public sealed class AuthenticationServiceTests : IDisposable
 
         await Service().LoginInteractiveAsync(Dev, new InteractiveLogin(OwnApp, Tenant, false), _notices.Add, Ct);
 
-        Assert.Equal(new CachedApp(ClientIds.SdkSample, Tenant, new TokenCacheOptions("dv-dev", false)), _platform.SignIns[1].Replaces);
+        Assert.Equal(new SignOut(BrowserApp, null), Assert.Single(_platform.SignOuts));
         Assert.Equal(OwnApp, Dev.Auth?.ClientId);
     }
 
@@ -127,7 +128,7 @@ public sealed class AuthenticationServiceTests : IDisposable
         var request = Assert.Single(_platform.ClientRequests);
         Assert.Equal((OwnApp, Tenant, "not-a-real-secret"), (request.ClientId, request.TenantId, request.Secret));
         Assert.Equal(new ProfileAuth(AuthMode.ClientSecret, OwnApp, Tenant), profile.Auth);
-        Assert.Equal(new CachedApp(ClientIds.SdkSample, Tenant, new TokenCacheOptions("dv-dev", false)), Assert.Single(_platform.SignOuts));
+        Assert.Equal(new SignOut(BrowserApp, null), Assert.Single(_platform.SignOuts));
         Assert.DoesNotContain("not-a-real-secret", File.ReadAllText(_temp.Combine("home", "profiles.json")), StringComparison.Ordinal);
         Assert.DoesNotContain("not-a-real-secret", request.ToString(), StringComparison.Ordinal);
     }
@@ -156,7 +157,7 @@ public sealed class AuthenticationServiceTests : IDisposable
         Assert.True(wasSignedIn);
         Assert.Equal(new ProfileAuth(AuthMode.Interactive, ClientIds.SdkSample, Tenant), profile.Auth);
         Assert.Equal(profile, Dev);
-        Assert.Equal(new CachedApp(ClientIds.SdkSample, Tenant, new TokenCacheOptions("dv-dev", false)), Assert.Single(_platform.SignOuts));
+        Assert.Equal(new SignOut(BrowserApp, null), Assert.Single(_platform.SignOuts));
     }
 
     [Fact]
@@ -263,9 +264,107 @@ public sealed class AuthenticationServiceTests : IDisposable
         await SignInDevAsync();
         await Service().DeleteTokenCacheAsync(Dev, Ct);
 
-        Assert.Equal(["dv-dev", "dv-dev"], _platform.DeletedCaches.Select(c => c.Name));
+        Assert.Equal(["dv-dev", "dv-dev.broker", "dv-dev", "dv-dev.broker"], _platform.DeletedCaches.Select(c => c.Name));
         Assert.Empty(_platform.SignOuts);
     }
+
+    [Fact]
+    public async Task Broker_login_signs_in_through_the_broker_and_records_it_in_the_profile()
+    {
+        var profile = await SignInDevThroughBrokerAsync();
+
+        Assert.Equal(BrokerApp, Assert.Single(_platform.SignIns).App);
+        Assert.Equal(AuthMode.Broker, profile.Auth?.Mode);
+        Assert.Equal(FakeIdentityPlatform.HomeAccountId, profile.Auth?.Account?.HomeAccountId);
+        Assert.Equal(
+            "Opening the Windows sign-in for https://contoso.crm4.dynamics.com (tenant 22222222-2222-2222-2222-222222222222, app 51f81489-12ee-4a9e-aaae-a2591f45987d (sdk-sample))...",
+            Assert.Single(_notices));
+    }
+
+    [Fact]
+    public async Task Broker_login_without_the_broker_is_refused_before_anything_happens()
+    {
+        _platform.SupportsBroker = false;
+
+        await Assert.ThrowsAsync<InputException>(() =>
+            Service().LoginInteractiveAsync(Dev, new InteractiveLogin(ClientIds.SdkSample, null, false) { UsesBroker = true }, _notices.Add, Ct));
+
+        Assert.Empty(_http.Requests);
+        Assert.Empty(_platform.SignIns);
+        Assert.Null(Dev.Auth);
+    }
+
+    [Fact]
+    public async Task Switching_from_the_browser_to_the_broker_removes_the_browser_s_tokens()
+    {
+        await SignInDevAsync();
+
+        await SignInDevThroughBrokerAsync();
+
+        Assert.Equal(new SignOut(BrowserApp, null), Assert.Single(_platform.SignOuts));
+    }
+
+    [Fact]
+    public async Task Switching_from_the_broker_to_the_browser_signs_the_broker_account_out()
+    {
+        await SignInDevThroughBrokerAsync();
+
+        await SignInDevAsync();
+
+        Assert.Equal(new SignOut(BrokerApp, FakeIdentityPlatform.HomeAccountId), Assert.Single(_platform.SignOuts));
+        Assert.Equal(AuthMode.Interactive, Dev.Auth?.Mode);
+    }
+
+    [Fact]
+    public async Task A_new_broker_login_keeps_the_same_account_and_signs_out_another()
+    {
+        await SignInDevThroughBrokerAsync();
+        await SignInDevThroughBrokerAsync();
+        Assert.Empty(_platform.SignOuts);
+
+        _platform.Account = new SignedInAccount("other@contoso.com", "other-home-account");
+        await SignInDevThroughBrokerAsync();
+
+        Assert.Equal(new SignOut(BrokerApp, FakeIdentityPlatform.HomeAccountId), Assert.Single(_platform.SignOuts));
+        Assert.Equal("other-home-account", Dev.Auth?.Account?.HomeAccountId);
+    }
+
+    [Fact]
+    public async Task Logout_of_a_broker_profile_signs_out_only_its_own_account()
+    {
+        await SignInDevThroughBrokerAsync();
+
+        var (profile, wasSignedIn) = await Service().LogoutAsync(Dev, Ct);
+
+        Assert.True(wasSignedIn);
+        Assert.Null(profile.Auth?.Account);
+        Assert.Equal(new SignOut(BrokerApp, FakeIdentityPlatform.HomeAccountId), Assert.Single(_platform.SignOuts));
+    }
+
+    [Fact]
+    public async Task The_credential_of_a_broker_profile_gets_its_tokens_from_the_broker()
+    {
+        await SignInDevThroughBrokerAsync();
+
+        await Service().CreateCredential(Target()).GetTokenAsync(new TokenRequestContext(["https://contoso.crm4.dynamics.com/.default"]), Ct);
+
+        Assert.Equal(new InteractiveSession(BrokerApp, FakeIdentityPlatform.HomeAccountId), Assert.Single(_platform.SilentRequests));
+    }
+
+    [Fact]
+    public async Task Deleting_the_token_cache_of_a_broker_profile_signs_its_account_out_as_well()
+    {
+        await SignInDevThroughBrokerAsync();
+
+        await Service().DeleteTokenCacheAsync(Dev, Ct);
+
+        Assert.Equal(new SignOut(BrokerApp, FakeIdentityPlatform.HomeAccountId), Assert.Single(_platform.SignOuts));
+        Assert.Equal(["dv-dev", "dv-dev.broker"], _platform.DeletedCaches.Select(c => c.Name));
+    }
+
+    private static CachedApp BrowserApp => new(ClientIds.SdkSample, Tenant, new TokenCacheOptions("dv-dev", false));
+
+    private static CachedApp BrokerApp => new(ClientIds.SdkSample, Tenant, new TokenCacheOptions("dv-dev.broker", false)) { UsesBroker = true };
 
     private Profile Dev => _store.Get("dev");
 
@@ -273,6 +372,9 @@ public sealed class AuthenticationServiceTests : IDisposable
 
     private Task<Profile> SignInDevAsync() =>
         Service().LoginInteractiveAsync(Dev, new InteractiveLogin(ClientIds.SdkSample, Tenant, false), _notices.Add, Ct);
+
+    private Task<Profile> SignInDevThroughBrokerAsync() =>
+        Service().LoginInteractiveAsync(Dev, new InteractiveLogin(ClientIds.SdkSample, Tenant, false) { UsesBroker = true }, _notices.Add, Ct);
 
     private void Challenge(Guid tenant) =>
         _http.Respond(HttpStatusCode.Unauthorized, configure: r => r.Headers.TryAddWithoutValidation(

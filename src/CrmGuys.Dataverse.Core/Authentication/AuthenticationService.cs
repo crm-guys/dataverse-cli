@@ -5,8 +5,10 @@ namespace CrmGuys.Dataverse.Core.Authentication;
 
 /// <summary>
 /// Signs profiles in and out, reports whether a run can sign in, and creates the credential a run
-/// connects with. Interactive sign-in keeps tokens in one persistent cache per profile; client
-/// secret sign-in keeps them in memory and reads the secret from <c>DV_CLIENT_SECRET</c> only.
+/// connects with. Sign-in through the browser keeps tokens in one persistent cache per profile;
+/// sign-in through the Windows sign-in broker keeps only the account in a second one and leaves the
+/// tokens to Windows. Client secret sign-in keeps tokens in memory and reads the secret from
+/// <c>DV_CLIENT_SECRET</c> only.
 /// </summary>
 public sealed class AuthenticationService
 {
@@ -45,14 +47,30 @@ public sealed class AuthenticationService
     }
 
     /// <summary>
-    /// Signs a person in through the system browser and records the app, tenant and account in the
-    /// profile. Replaces the profile's earlier sign-in.
+    /// Gets the persistent cache of a profile's sign-in through the Windows sign-in broker, apart
+    /// from <see cref="CacheFor"/>: removing the accounts of a browser sign-in must leave the
+    /// broker's account of the same app in place.
+    /// </summary>
+    /// <param name="profileName">The profile name.</param>
+    /// <returns>The cache.</returns>
+    public static TokenCacheOptions BrokerCacheFor(string profileName)
+    {
+        ProfileName.Validate(profileName);
+
+        // profile names have no dot, so no profile's own cache can take this name
+        return new TokenCacheOptions($"dv-{profileName.ToLowerInvariant()}.broker", AllowUnencrypted: false);
+    }
+
+    /// <summary>
+    /// Signs a person in through the system browser, or the Windows sign-in broker, and records the
+    /// app, tenant and account in the profile. Replaces the profile's earlier sign-in.
     /// </summary>
     /// <param name="profile">The profile.</param>
-    /// <param name="login">The app, the tenant and the cache opt-in.</param>
-    /// <param name="notice">Writes a message for people before the browser opens.</param>
-    /// <param name="cancellationToken">Cancels waiting for the browser.</param>
+    /// <param name="login">The app, the tenant, the broker and the cache opt-in.</param>
+    /// <param name="notice">Writes a message for people before the browser or the broker opens.</param>
+    /// <param name="cancellationToken">Cancels waiting for the sign-in.</param>
     /// <returns>The updated profile.</returns>
+    /// <exception cref="InputException">The login asks for the broker on a machine that has none.</exception>
     /// <exception cref="AuthenticationException">Signing in failed.</exception>
     /// <exception cref="ProfileException">The profile cannot be updated.</exception>
     public async Task<Profile> LoginInteractiveAsync(Profile profile, InteractiveLogin login, Action<string> notice, CancellationToken cancellationToken)
@@ -60,29 +78,39 @@ public sealed class AuthenticationService
         ArgumentNullException.ThrowIfNull(profile);
         ArgumentNullException.ThrowIfNull(login);
         ArgumentNullException.ThrowIfNull(notice);
-        var tenantId = login.TenantId ?? await _discovery.DiscoverAsync(profile.Environment, cancellationToken).ConfigureAwait(false);
-        var request = new InteractiveSignIn(
-            new CachedApp(login.ClientId, tenantId, CacheFor(profile.Name, login.AllowUnencryptedTokenCache)),
-            [profile.Environment.DefaultScope])
+        if (login.UsesBroker && !_platform.SupportsBroker)
         {
-            Replaces = CachedAppOf(profile),
-        };
+            throw new InputException("Broker sign-in needs the Windows sign-in broker, which this machine does not have: it works on Windows only.");
+        }
 
-        var app = ClientIds.AliasOf(login.ClientId) is { } alias ? $"{login.ClientId} ({alias})" : login.ClientId.ToString();
-        notice($"Opening the browser to sign in to {profile.Environment} (tenant {tenantId}, app {app})...");
+        var tenantId = login.TenantId ?? await _discovery.DiscoverAsync(profile.Environment, cancellationToken).ConfigureAwait(false);
+        var app = login.UsesBroker
+            ? new CachedApp(login.ClientId, tenantId, BrokerCacheFor(profile.Name)) { UsesBroker = true }
+            : new CachedApp(login.ClientId, tenantId, CacheFor(profile.Name, login.AllowUnencryptedTokenCache));
+        var request = new InteractiveSignIn(app, [profile.Environment.DefaultScope]);
+
+        var appName = ClientIds.AliasOf(login.ClientId) is { } alias ? $"{login.ClientId} ({alias})" : login.ClientId.ToString();
+        notice(login.UsesBroker
+            ? $"Opening the Windows sign-in for {profile.Environment} (tenant {tenantId}, app {appName})..."
+            : $"Opening the browser to sign in to {profile.Environment} (tenant {tenantId}, app {appName})...");
         SignedInAccount account;
         try
         {
             account = await _platform.SignInInteractiveAsync(request, cancellationToken).ConfigureAwait(false);
         }
-        catch (Exception ex) when (AuthFailures.Translate(ex, login.ClientId, tenantId, profile.Name) is { } translated)
+        catch (Exception ex) when (AuthFailures.Translate(ex, login.ClientId, tenantId, profile.Name, login.UsesBroker) is { } translated)
         {
             throw translated;
         }
 
+        if (LeavesBehind(profile.Auth, app, account))
+        {
+            await ForgetAsync(profile, cancellationToken).ConfigureAwait(false);
+        }
+
         var updated = profile with
         {
-            Auth = new ProfileAuth(AuthMode.Interactive, login.ClientId, tenantId)
+            Auth = new ProfileAuth(login.UsesBroker ? AuthMode.Broker : AuthMode.Interactive, login.ClientId, tenantId)
             {
                 Account = new ProfileAccount(account.Username, account.HomeAccountId),
                 AllowUnencryptedTokenCache = login.AllowUnencryptedTokenCache,
@@ -141,8 +169,9 @@ public sealed class AuthenticationService
     }
 
     /// <summary>
-    /// Removes the tokens of a profile's interactive sign-in from its cache, for example when it
-    /// signs out or switches apps. The cache and the profile stay.
+    /// Removes the tokens of a profile's sign-in through the browser from its cache, or signs its
+    /// account out of the app in the Windows sign-in broker, for example when it signs out or
+    /// switches apps. The cache, the person's Windows sign-in and the profile stay.
     /// </summary>
     /// <param name="profile">The profile.</param>
     /// <param name="cancellationToken">Cancels the operation.</param>
@@ -150,21 +179,36 @@ public sealed class AuthenticationService
     public Task ForgetAsync(Profile profile, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(profile);
-        return CachedAppOf(profile) is { } app ? _platform.SignOutAsync(app, cancellationToken) : Task.CompletedTask;
+        return profile.Auth switch
+        {
+            { Mode: AuthMode.Interactive } auth => _platform.SignOutAsync(CachedAppOf(profile.Name, auth), null, cancellationToken),
+
+            // the broker's other accounts of the app may belong to other profiles
+            { Mode: AuthMode.Broker, Account: { } account } auth =>
+                _platform.SignOutAsync(CachedAppOf(profile.Name, auth), account.HomeAccountId, cancellationToken),
+            _ => Task.CompletedTask,
+        };
     }
 
     /// <summary>
-    /// Deletes a profile's token cache with everything in it, for example when the profile is
-    /// deleted. Works whatever the profile's sign-in mode, because a profile that signed in
-    /// interactively before may have left a cache behind. The profile itself is not changed.
+    /// Deletes a profile's token caches with everything in them, and signs a broker account out, for
+    /// example when the profile is deleted. Works whatever the profile's sign-in mode, because a
+    /// profile that signed in another way before may have left a cache behind. The profile itself
+    /// is not changed.
     /// </summary>
     /// <param name="profile">The profile.</param>
     /// <param name="cancellationToken">Cancels the operation.</param>
     /// <returns>A task that completes when the cache is deleted.</returns>
-    public Task DeleteTokenCacheAsync(Profile profile, CancellationToken cancellationToken)
+    public async Task DeleteTokenCacheAsync(Profile profile, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(profile);
-        return _platform.DeleteCacheAsync(CacheFor(profile.Name, profile.Auth?.AllowUnencryptedTokenCache ?? false), cancellationToken);
+        if (profile.Auth is { Mode: AuthMode.Broker })
+        {
+            await ForgetAsync(profile, cancellationToken).ConfigureAwait(false);
+        }
+
+        await _platform.DeleteCacheAsync(CacheFor(profile.Name, profile.Auth?.AllowUnencryptedTokenCache ?? false), cancellationToken).ConfigureAwait(false);
+        await _platform.DeleteCacheAsync(BrokerCacheFor(profile.Name), cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>Checks whether a run can get a token, without opening the browser.</summary>
@@ -198,17 +242,16 @@ public sealed class AuthenticationService
         var auth = target.Auth ?? throw SignInRequired(target.ProfileName, "has not signed in");
         switch (auth.Mode)
         {
-            case AuthMode.Interactive:
+            case AuthMode.Interactive or AuthMode.Broker:
                 var profileName = target.ProfileName ?? throw new InvalidOperationException("Interactive sign-in needs a profile.");
                 var account = auth.Account ?? throw SignInRequired(profileName, "is signed out");
-                var session = new InteractiveSession(
-                    new CachedApp(auth.ClientId, auth.TenantId, CacheFor(profileName, auth.AllowUnencryptedTokenCache)),
-                    account.HomeAccountId);
+                var session = new InteractiveSession(CachedAppOf(profileName, auth), account.HomeAccountId);
                 return new PlatformCredential(
                     (scopes, cancellationToken) => _platform.AcquireTokenSilentAsync(session, scopes, cancellationToken),
                     auth.ClientId,
                     auth.TenantId,
-                    profileName);
+                    profileName,
+                    session.App.UsesBroker);
             case AuthMode.ClientSecret:
                 return Credential(new ClientSecretApp(auth.ClientId, auth.TenantId, RequireSecret()), target.ProfileName);
             default:
@@ -216,16 +259,24 @@ public sealed class AuthenticationService
         }
     }
 
-    private static CachedApp? CachedAppOf(Profile profile) =>
-        profile.Auth is { Mode: AuthMode.Interactive } auth
-            ? new CachedApp(auth.ClientId, auth.TenantId, CacheFor(profile.Name, auth.AllowUnencryptedTokenCache))
-            : null;
+    private static CachedApp CachedAppOf(string profileName, ProfileAuth auth) => auth.Mode == AuthMode.Broker
+        ? new(auth.ClientId, auth.TenantId, BrokerCacheFor(profileName)) { UsesBroker = true }
+        : new(auth.ClientId, auth.TenantId, CacheFor(profileName, auth.AllowUnencryptedTokenCache));
+
+    // Tells whether a new sign-in leaves the profile's earlier one behind, whose tokens must go.
+    // A browser sign-in with the same app has already removed the other accounts from the profile's cache.
+    private static bool LeavesBehind(ProfileAuth? earlier, CachedApp app, SignedInAccount account) => earlier switch
+    {
+        { Mode: AuthMode.Interactive } => app.UsesBroker || earlier.ClientId != app.ClientId,
+        { Mode: AuthMode.Broker } => !app.UsesBroker || earlier.ClientId != app.ClientId || earlier.Account?.HomeAccountId != account.HomeAccountId,
+        _ => false,
+    };
 
     private static AuthenticationException SignInRequired(string? profileName, string state) =>
         new(AuthenticationFailure.SignInRequired, $"Profile '{profileName}' {state}.") { ProfileName = profileName };
 
     private PlatformCredential Credential(ClientSecretApp app, string? profileName) =>
-        new((scopes, cancellationToken) => _platform.AcquireTokenForClientAsync(app, scopes, cancellationToken), app.ClientId, app.TenantId, profileName);
+        new((scopes, cancellationToken) => _platform.AcquireTokenForClientAsync(app, scopes, cancellationToken), app.ClientId, app.TenantId, profileName, broker: false);
 
     private string RequireSecret() =>
         _variables.Get(EnvironmentVariables.ClientSecret) ?? throw new ConfigurationException(
@@ -239,13 +290,15 @@ public sealed class AuthenticationService
         private readonly Guid _clientId;
         private readonly Guid _tenantId;
         private readonly string? _profileName;
+        private readonly bool _broker;
 
-        public PlatformCredential(Func<IReadOnlyList<string>, CancellationToken, Task<AccessToken>> acquire, Guid clientId, Guid tenantId, string? profileName)
+        public PlatformCredential(Func<IReadOnlyList<string>, CancellationToken, Task<AccessToken>> acquire, Guid clientId, Guid tenantId, string? profileName, bool broker)
         {
             _acquire = acquire;
             _clientId = clientId;
             _tenantId = tenantId;
             _profileName = profileName;
+            _broker = broker;
         }
 
         public override AccessToken GetToken(TokenRequestContext requestContext, CancellationToken cancellationToken) =>
@@ -257,7 +310,7 @@ public sealed class AuthenticationService
             {
                 return await _acquire(requestContext.Scopes, cancellationToken).ConfigureAwait(false);
             }
-            catch (Exception ex) when (AuthFailures.Translate(ex, _clientId, _tenantId, _profileName) is { } translated)
+            catch (Exception ex) when (AuthFailures.Translate(ex, _clientId, _tenantId, _profileName, _broker) is { } translated)
             {
                 throw translated;
             }
@@ -269,7 +322,11 @@ public sealed class AuthenticationService
 /// <param name="ClientId">The client ID of the app.</param>
 /// <param name="TenantId">The tenant, or <see langword="null"/> to find the environment's tenant.</param>
 /// <param name="AllowUnencryptedTokenCache">Whether tokens may be cached unencrypted where the platform offers no encryption.</param>
-public sealed record InteractiveLogin(Guid ClientId, Guid? TenantId, bool AllowUnencryptedTokenCache);
+public sealed record InteractiveLogin(Guid ClientId, Guid? TenantId, bool AllowUnencryptedTokenCache)
+{
+    /// <summary>Gets a value indicating whether the person signs in through the Windows sign-in broker instead of the browser.</summary>
+    public bool UsesBroker { get; init; }
+}
 
 /// <summary>What a client secret login signs in with; the secret comes from <c>DV_CLIENT_SECRET</c>.</summary>
 /// <param name="ClientId">The client ID of the app's own registration.</param>

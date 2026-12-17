@@ -11,18 +11,36 @@ internal static partial class AuthFailures
     // required (90094), admin consent workflow request (90095), admin consent required for a risky app (900941)
     private static readonly HashSet<string> ApprovalCodes = ["AADSTS65001", "AADSTS65004", "AADSTS90094", "AADSTS90095", "AADSTS900941"];
 
+    // Conditional Access requires a compliant device (53000) or a domain-joined device (53001)
+    private static readonly HashSet<string> ManagedDeviceCodes = ["AADSTS53000", "AADSTS53001"];
+
+    // the redirect URI does not match the app registration's
+    private const string RedirectUriMismatch = "AADSTS50011";
+
     /// <summary>Translates an exception thrown while signing in or getting a token.</summary>
     /// <param name="exception">The exception.</param>
     /// <param name="clientId">The app that was signing in.</param>
     /// <param name="tenantId">The tenant it was signing in to.</param>
     /// <param name="profileName">The profile that was signing in, or <see langword="null"/> for a run without a profile.</param>
+    /// <param name="broker">Whether it was signing in through the Windows sign-in broker.</param>
     /// <returns>The translated exception, or <see langword="null"/> when <paramref name="exception"/> does not come from signing in.</returns>
-    internal static AuthenticationException? Translate(Exception exception, Guid clientId, Guid tenantId, string? profileName)
+    internal static AuthenticationException? Translate(Exception exception, Guid clientId, Guid tenantId, string? profileName, bool broker)
     {
         var code = exception is MsalException ? EntraErrorCode(exception.Message) : null;
         return exception switch
         {
             AuthenticationException translated => translated,
+            MsalException when !broker && code is not null && ManagedDeviceCodes.Contains(code) => new(
+                AuthenticationFailure.ManagedDeviceRequired,
+                $"Tenant {tenantId} requires a managed device, and the sign-in through the browser did not show Entra this device ({code}).",
+                exception)
+            { ProfileName = profileName, EntraErrorCode = code },
+            MsalException when broker && code == RedirectUriMismatch => new(
+                AuthenticationFailure.Failed,
+                $"The app {clientId} is not set up for the Windows sign-in broker: its app registration needs the redirect URI "
+                    + $"ms-appx-web://microsoft.aad.brokerplugin/{clientId} under 'Mobile and desktop applications' ({code}).",
+                exception)
+            { ProfileName = profileName, EntraErrorCode = code },
             MsalCachePersistenceException => new(
                 AuthenticationFailure.TokenCacheUnavailable,
                 $"Tokens cannot be cached encrypted on this machine: {FirstLine(exception.Message)}",
@@ -35,7 +53,7 @@ internal static partial class AuthFailures
             { ProfileName = profileName, EntraErrorCode = code },
             MsalClientException { ErrorCode: MsalError.AuthenticationCanceledError } => new(
                 AuthenticationFailure.SignInCancelled,
-                "The sign-in was cancelled in the browser.",
+                broker ? "The sign-in was cancelled in the Windows sign-in window." : "The sign-in was cancelled in the browser.",
                 exception)
             { ProfileName = profileName },
             MsalException when code is not null && ApprovalCodes.Contains(code) => new(

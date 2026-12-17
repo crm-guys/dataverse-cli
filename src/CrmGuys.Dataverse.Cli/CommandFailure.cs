@@ -125,6 +125,16 @@ internal sealed record CommandFailure(string Kind, string Message, int ExitCode)
                 {
                     Details = details,
                 };
+            case AuthenticationFailure.ManagedDeviceRequired:
+                var brokerLogin = $"{LoginCommand(exception.ProfileName)} --mode broker";
+                details["loginCommand"] = brokerLogin;
+                return new(
+                    "managedDeviceRequired",
+                    $"{exception.Message}\nOn Windows, sign in through the Windows sign-in broker, which shows Entra the device:\n  {brokerLogin}",
+                    ExitCodes.Failure)
+                {
+                    Details = details,
+                };
             case AuthenticationFailure.TenantNotFound:
                 return new("authentication", $"{exception.Message} Pass the tenant with --tenant <tenant-id>.", ExitCodes.Failure) { Details = details };
             default:
