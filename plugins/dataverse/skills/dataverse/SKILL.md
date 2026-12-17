@@ -2,9 +2,10 @@
 name: dataverse
 description: >
   Microsoft Dataverse through the dv CLI. Use when creating or changing tables, columns or
-  choices; managing publishers, solutions, solution versions, profiles or sign-in; querying,
-  creating or updating records; scripting dv in a pipeline; or reporting a dv bug or missing
-  feature.
+  choices; managing publishers, solutions, solution versions, profiles or sign-in; adding
+  existing forms, views, web resources or tables to a solution; publishing customizations;
+  querying, creating or updating records; scripting dv in a pipeline; or reporting a dv bug or
+  missing feature.
 ---
 
 # Dataverse with `dv`
@@ -79,6 +80,14 @@ Create the table first, then the columns one at a time, checking each `--json` r
 ### Idempotency
 
 A create command whose component exists already succeeds and changes nothing, except adding it to the solution when it is missing: read `created` and `addedToSolution` in the result before telling the user what happened. A name taken by a different kind of component fails with kind `conflict`; ask the user for another name. `dv record create` is the exception: every run creates a record, so never retry it blindly.
+
+### Existing components
+
+`dv solution add-component` puts a form, view, web resource or table that exists already into the solution without changing it, for example a form changed through the Web API. It works on unmanaged solutions only. A table goes in as a shell, and a form or view brings its table as a shell, so an export holds only what was added; never add a table with all its parts in its place. Get a form's ID with `dv record query --table systemform --select formid,name --filter "objecttypecode eq '<table>'"`, a view's with `--table savedquery` and `returnedtypecode`. Read `addedToSolution` and `tableAddedToSolution` in the result.
+
+### Publishing
+
+Changed forms, views and web resources reach users only once published. `dv publish --table <table>` publishes every unpublished change to that table, also other people's work in progress: say so when you show the command. Prefer `--table`, `--choice` and `--web-resource` over `--all`, which publishes the whole environment and can take many minutes; use `--all` only when the user asks for it. While another publish or import runs, `dv publish` waits on its own for about 10 minutes: do not start it a second time. New tables, columns and choices need no publishing.
 
 ### Deleting
 

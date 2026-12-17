@@ -2,7 +2,7 @@
 
 `dv` is a command-line tool for Microsoft Dataverse. It works with solutions, tables, columns, choices and records, from a developer workstation or a CI/CD pipeline. Deployment of web resources and plugins is planned.
 
-> **Status:** early preview (`0.1.0-alpha.1`). Profiles, sign-in, publishers, solutions, tables, columns, choices and records work. Commands, options and `--json` output may still change in any release until 1.0. `dv` has no app registration of its own yet, so interactive sign-in needs `--client-id` (see [Authentication](#authentication)). See the [roadmap](https://github.com/crm-guys/dataverse-cli/blob/main/docs/roadmap.md) for what is planned.
+> **Status:** early preview (`0.1.0-alpha.1`). Profiles, sign-in, publishers, solutions, tables, columns, choices, records and publishing work. Commands, options and `--json` output may still change in any release until 1.0. `dv` has no app registration of its own yet, so interactive sign-in needs `--client-id` (see [Authentication](#authentication)). See the [roadmap](https://github.com/crm-guys/dataverse-cli/blob/main/docs/roadmap.md) for what is planned.
 
 ## Install
 
@@ -183,6 +183,29 @@ dv solution version increment build    # major, minor, build or revision; later 
 ```
 
 The version commands work on the profile's solution; pass `--solution <unique-name>` for another one.
+
+### Existing components
+
+```powershell
+dv solution add-component --form <form-id>              # its table comes along as a shell
+dv solution add-component --view <view-id>              # a system view; its table comes along as a shell
+dv solution add-component --web-resource cts_/main.js
+dv solution add-component --table account               # the table as a shell
+```
+
+`dv solution add-component` adds a component that exists already to an unmanaged solution without changing it; a managed solution is refused. It takes one of `--form`, `--view`, `--web-resource` or `--table`, and works on the profile's solution unless `--solution` names another. A table goes in as a shell, without its columns, forms, views or properties, so that an export of the solution contains only what was added. A form or view brings its table as a shell when the solution does not hold the table yet. `--include-required` also adds the components Dataverse lists as required, such as the web resources a form uses.
+
+A component the solution holds already, on its own or through its table with all its parts, is left as it is. The result says what happened (`addedToSolution`, `tableAddedToSolution`). Find the ID of a form with `dv record query --table systemform --select formid,name --filter "objecttypecode eq 'account'"`, and of a view with `--table savedquery`.
+
+### Publishing
+
+```powershell
+dv publish --table account                    # repeat --table, --choice and --web-resource as needed
+dv publish --web-resource cts_/main.js --choice cts_priority
+dv publish --all                              # all customizations, as a system job that dv waits for
+```
+
+Changes to forms, views, labels and web resources reach users only once they are published, and a solution export contains only published customizations. Forms, views, columns and ribbon changes are published through their table: `dv publish --table account` publishes every unpublished change to account, including those of other people. `dv publish` checks that every table, choice and web resource exists, then publishes them in one request. `--all` can take several minutes in a large environment, longer than a request stays open, so it runs as a system job and `dv` checks every 5 seconds whether the job is done. Dataverse runs one customization at a time. While another one runs, such as a solution import or someone else's publish, `dv publish` waits and tries again for about 10 minutes before it gives up.
 
 ### Labels and languages
 
