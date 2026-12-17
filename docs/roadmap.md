@@ -47,11 +47,12 @@ Also taken from the deployment prototype's HTTP gateway:
 
 ## Phase 2: authentication (done)
 
-Rewritten, not ported. Two modes, chosen explicitly per profile, never guessed:
+Rewritten, not ported. Three modes, chosen explicitly per profile, never guessed:
 
 | Mode | For | Identity in the token | Client app |
 |---|---|---|---|
 | Interactive | People on a workstation | The signed-in Entra user, acting with their own Dataverse security roles | `dv`'s app registration by default |
+| Broker | People on Windows, where Conditional Access requires a compliant device | The same | The same |
 | Client secret | Pipelines | The customer's app registration, as a Dataverse application user | The same app registration |
 
 Commands: `dv auth login|logout|status`.
@@ -62,6 +63,7 @@ Commands: `dv auth login|logout|status`.
 - **Client app.** Entra issues every token to an application, also when a person signs in. By default `dv` uses its own multi-tenant public client app registration, with the single delegated permission Dynamics CRM `user_impersonation`, so sign-ins appear as `dv` in customers' sign-in logs. A customer's admin approves it once per tenant; the approval covers every user and every environment in that tenant. Until that app registration exists (see [phase 4](#phase-4-first-release)), development signs in with `--client-id sdk-sample`.
 - **Other apps.** `--client-id <guid>` signs in with another app registration, for example the customer's own. `--client-id sdk-sample` uses the client ID that Microsoft's Dataverse SDK falls back to when none is given (`51f81489-12ee-4a9e-aaae-a2591f45987d`), for tenants that have not approved `dv`'s app yet.
 - The client ID is stored in the profile, so token refresh and later commands use the same app. Switching apps means signing in again.
+- **Broker on Windows.** `--mode broker` signs in through the Windows sign-in broker (WAM) instead of the browser. The broker shows Entra the device, which Conditional Access policies requiring a compliant or domain-joined device need; the browser sign-in cannot. Windows keeps the tokens, bound to the device; MSAL's encrypted cache keeps only the account, in a cache of its own per profile. Explicit only: when a browser sign-in fails for the device (AADSTS53000, AADSTS53001), `dv` prints the broker login but does not switch on its own. The app registration needs the redirect URI `ms-appx-web://microsoft.aad.brokerplugin/<client-id>`.
 - **Missing approval.** When Entra reports that the tenant has not approved `dv`'s app, `dv` stops. It never switches to another app on its own. It prints both ways out, every value filled in: the admin consent URL for that tenant (`https://login.microsoftonline.com/<tenant-id>/adminconsent?client_id=<dv-client-id>`), and the login command with `--client-id sdk-sample`.
 
 ### Client secret
@@ -72,7 +74,7 @@ Commands: `dv auth login|logout|status`.
 
 ### Rules
 
-- **Tokens** from interactive login are cached only in MSAL's encrypted persistent cache; `dv` writes no token files of its own. Where the platform offers no encryption (Linux without a keyring), `dv` does not persist tokens unless the user explicitly opts in. Client secret runs keep tokens in memory only.
+- **Tokens** from interactive login are cached only in MSAL's encrypted persistent cache; with the broker, Windows keeps them. `dv` writes no token files of its own. Where the platform offers no encryption (Linux without a keyring), `dv` does not persist tokens unless the user explicitly opts in. Client secret runs keep tokens in memory only.
 - **Secrets** are never written to disk by `dv`, and profiles never contain them.
 - **Always an explicit client ID.** `Azure.Identity`'s interactive credential falls back to the Azure CLI's client ID when none is set; `dv` always sets one.
 - **No MFA shortcuts.** `dv` does not store MFA seeds, generate one-time codes, or renew sign-ins to outlast the tenant's session policies.
@@ -140,7 +142,7 @@ What it does not have yet, and what phase 4 still requires before `0.1.0-preview
 `0.1.0-preview.1`, with phases 1 to 3.
 
 - **Compatibility contract:** command names, options, the shape of `--json` output and exit codes. Preview releases may still change them, and the release notes call out every change. From 1.0, changes follow semantic versioning.
-- **Own app registration:** create a dedicated `crm-guys` Entra tenant, register `dv`'s multi-tenant app there (public client, redirect URI `http://localhost`, delegated Dynamics CRM `user_impersonation`, no secret, at least two owners), and make its client ID the default. The tenant must exist before the release: an app cannot move to another tenant later, and a new client ID would make every customer approve again.
+- **Own app registration:** create a dedicated `crm-guys` Entra tenant, register `dv`'s multi-tenant app there (public client, redirect URIs `http://localhost` and `ms-appx-web://microsoft.aad.brokerplugin/<client-id>` for the broker, delegated Dynamics CRM `user_impersonation`, no secret, at least two owners), and make its client ID the default. The tenant must exist before the release: an app cannot move to another tenant later, and a new client ID would make every customer approve again.
 - **Approval flow tested from a second tenant:** sign in against a Dataverse environment in a tenant other than the app's own, to check the missing-approval error, the admin consent URL and `--client-id sdk-sample` as a customer sees them.
 - **Integration tests:** a Dataverse environment owned by the project, never a customer's, with fixtures such as a sample web resource folder. A CI job runs the tests against it on `main` and before each release, not for pull requests from forks.
 - **Real use first:** replace an existing web resource deployment (spkl or Daxif) in one real project's pipeline, in both Azure DevOps and GitHub Actions, installing `dv` with `dotnet tool restore`.

@@ -95,7 +95,7 @@ Changed forms, views and web resources reach users only once published. `dv publ
 
 ## Sign-in
 
-Signing in is the user's job: they run `dv auth login`, which opens the browser. The first login of a profile needs `--client-id`: `sdk-sample` (the Dataverse SDK sample app, approved in many tenants) or their organization's app registration. With kind `approvalRequired`, show the user `adminConsentUrl` and `loginCommand` from the error.
+Signing in is the user's job: they run `dv auth login`, which opens the browser, or with `--mode broker` the Windows sign-in (Windows only, for tenants that require a compliant device). The first login of a profile needs `--client-id`: `sdk-sample` (the Dataverse SDK sample app, approved in many tenants) or their organization's app registration. With kind `approvalRequired`, show the user `adminConsentUrl` and `loginCommand` from the error.
 
 Pipelines sign in with the variables `DV_ENVIRONMENT_URL`, `DV_TENANT_ID`, `DV_CLIENT_ID` and `DV_CLIENT_SECRET`. The secret comes from the pipeline's secret store: keep it out of command lines, scripts, files and the chat. `dv auth status --json` checks a configuration without changing anything.
 
@@ -113,6 +113,7 @@ Exit code 2 means the command line or an environment variable is invalid and not
 | `conflict` | Another kind of component has the name; ask for another name |
 | `signInRequired`, `signInCancelled` | The user runs `dv auth login` |
 | `approvalRequired` | Show `adminConsentUrl` and `loginCommand` |
+| `managedDeviceRequired` | The tenant requires a compliant device; on Windows, the user runs `loginCommand` (`--mode broker`) |
 | `tokenCacheUnavailable` | Linux without a keyring: the user decides on `--allow-unencrypted-token-cache` |
 | `authentication` | Entra refused the sign-in; report `entraErrorCode` and the message |
 | `dataverse` | Report `status`, `code` and the message. 403: the user lacks the security role for the change |
