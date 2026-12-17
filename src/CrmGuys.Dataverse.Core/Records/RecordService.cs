@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Json;
 using System.Xml;
 using System.Xml.Linq;
+using CrmGuys.Dataverse.Core.Customizations;
 using CrmGuys.Dataverse.Core.Tables;
 using CrmGuys.Dataverse.Core.WebApi;
 
@@ -33,7 +34,9 @@ public sealed class RecordService
     /// <param name="query">The query.</param>
     /// <param name="cancellationToken">Cancels the requests.</param>
     /// <returns>The records.</returns>
-    /// <exception cref="InputException"><see cref="RecordQuery.Top"/> is not positive.</exception>
+    /// <exception cref="InputException">
+    /// <see cref="RecordQuery.Top"/> is not positive, or <see cref="RecordQuery.Unpublished"/> is set for a table whose records have no unpublished versions.
+    /// </exception>
     /// <exception cref="DataverseException">The table does not exist, or a request failed, for example because the filter is invalid.</exception>
     public async Task<RecordSet> QueryAsync(RecordQuery query, CancellationToken cancellationToken)
     {
@@ -43,7 +46,14 @@ public sealed class RecordService
             throw new InputException($"The number of records to return must be positive, not {query.Top}.");
         }
 
+        if (query.Unpublished && !DraftService.HasDrafts(query.Table))
+        {
+            throw new InputException(
+                $"Table '{query.Table}' has no unpublished versions; only {string.Join(", ", DraftService.TableNames)} have.");
+        }
+
         var table = await _tables.GetAsync(query.Table, cancellationToken).ConfigureAwait(false);
+        var source = query.Unpublished ? $"{table.EntitySetName}/Microsoft.Dynamics.CRM.RetrieveUnpublishedMultiple()" : table.EntitySetName;
         var options = new List<string>();
         if (query.Select.Count > 0)
         {
@@ -53,7 +63,7 @@ public sealed class RecordService
         Add(options, "$filter", query.Filter);
         Add(options, "$orderby", query.OrderBy);
         Add(options, "$expand", query.Expand);
-        var path = options.Count == 0 ? table.EntitySetName : $"{table.EntitySetName}?{string.Join('&', options)}";
+        var path = options.Count == 0 ? source : $"{source}?{string.Join('&', options)}";
         var pageSize = Math.Min(query.Top ?? MaxPageSize, MaxPageSize);
         var prefer = string.Create(CultureInfo.InvariantCulture, $"odata.maxpagesize={pageSize}");
         if (query.FormattedValues)
@@ -136,18 +146,31 @@ public sealed class RecordService
         return await _client.CreateForIdAsync(target.EntitySetName, values, null, longRunning: false, cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>Changes columns of an existing record; never creates one.</summary>
+    /// <summary>
+    /// Changes columns of an existing record; never creates one. Changing a form, view, chart or
+    /// web resource replaces its unpublished draft, so unless <paramref name="overwriteDraft"/> is
+    /// set, such a record is changed only when it has no draft that differs from the published version.
+    /// </summary>
     /// <param name="table">The logical name of the table.</param>
     /// <param name="id">The ID of the record.</param>
     /// <param name="values">The changed column values as a JSON object, as the Web API takes them.</param>
+    /// <param name="overwriteDraft">Whether to replace the draft of a form, view, chart or web resource without checking for one.</param>
     /// <param name="cancellationToken">Cancels the requests.</param>
     /// <returns>A task that completes when the record is changed.</returns>
     /// <exception cref="InputException"><paramref name="values"/> is not a JSON object.</exception>
+    /// <exception cref="UnpublishedChangesException">The record has a draft, and <paramref name="overwriteDraft"/> is not set.</exception>
     /// <exception cref="DataverseException">The table or record does not exist, or the request failed.</exception>
-    public async Task UpdateAsync(string table, Guid id, JsonElement values, CancellationToken cancellationToken)
+    public async Task UpdateAsync(string table, Guid id, JsonElement values, bool overwriteDraft, CancellationToken cancellationToken)
     {
         RequireObject(values);
         var target = await _tables.GetAsync(table, cancellationToken).ConfigureAwait(false);
+        if (!overwriteDraft
+            && DraftService.HasDrafts(target.LogicalName)
+            && await new DraftService(_client).GetAsync(target.LogicalName, id, cancellationToken).ConfigureAwait(false) is { } draft)
+        {
+            throw new UnpublishedChangesException(target.LogicalName, draft);
+        }
+
         await _client.UpdateAsync($"{target.EntitySetName}({id})", values, cancellationToken).ConfigureAwait(false);
     }
 

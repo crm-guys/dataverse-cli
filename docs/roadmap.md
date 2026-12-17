@@ -90,6 +90,7 @@ Changes while porting:
 - **Folder deployment:** map a local folder to a name prefix (for example `dist/` to `cg_/`) and deploy all changed files in one run, publishing once at the end.
 - An optional mapping file in the repository for projects whose layout does not follow the folder convention.
 - Delete web resources that no longer exist locally only with an explicit `--prune`.
+- Refuse to replace a web resource whose draft differs from the published version, as `dv record update` does, unless `--overwrite-draft` is given.
 
 Commands: `dv webresource deploy|list|get|delete`.
 
@@ -124,6 +125,13 @@ New, not ported:
 
 - `dv solution add-component` adds an existing form, view, web resource or table to an unmanaged solution without changing it. Tables go in as a shell (no subcomponents, no table metadata), and a form or view brings its table as a shell, so an export contains only what was added.
 - `dv publish` publishes tables, global choices and web resources in one `PublishXml` request, or everything with `--all` as a system job (`PublishAllXmlAsync`), because a synchronous `PublishAllXml` can outlast the connection. While another customization runs in the environment, it waits and tries again for about 10 minutes. Dataverse reports that case as status 429 with `SolutionConcurrencyFailure` (`0x80071151`), not with the `CustomizationLockEx` codes.
+
+## Unpublished drafts (done)
+
+New, not ported:
+
+- `dv publish` lists the drafts of forms, views, charts and web resources that go live, and `--dry-run` lists them without publishing. Dataverse marks no draft, so each table's records are read twice with the same filter, normally and through `RetrieveUnpublishedMultiple`, and their content columns compared. The published read returns `formxml` with labels in the caller's language only, while the unpublished read has every language; both are reduced to the published languages before comparing, so a draft that changes only labels in other languages is missed. Drafts of columns, table properties and the ribbon are visible only through `RetrieveAsIfPublished` on the metadata and are not covered.
+- `dv record update` on a form, view, chart or web resource compares its draft with the published version through `RetrieveUnpublished` first and fails with `unpublishedChanges` when they differ, unless `--overwrite-draft` is given. `dv record query --unpublished` reads drafts.
 
 ## Early preview
 

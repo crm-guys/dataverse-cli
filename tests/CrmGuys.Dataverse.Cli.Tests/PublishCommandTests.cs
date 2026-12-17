@@ -1,11 +1,14 @@
 using System.Net;
 using System.Text.Json;
+using CrmGuys.Dataverse.Core.Tests.Support;
 using static CrmGuys.Dataverse.Cli.Tests.SchemaResponses;
 
 namespace CrmGuys.Dataverse.Cli.Tests;
 
 public sealed class PublishCommandTests : IDisposable
 {
+    private const string ViewId = "20000000-0000-0000-0000-000000000001";
+
     private readonly DvHarness _dv = new();
 
     public PublishCommandTests()
@@ -22,6 +25,8 @@ public sealed class PublishCommandTests : IDisposable
         _dv.Http.Respond(HttpStatusCode.OK, Page(Table("account", custom: false)))
             .Respond(HttpStatusCode.OK, Page(Table("contact", custom: false)))
             .Respond(HttpStatusCode.OK, Page("""{ "webresourceid": "88888888-8888-8888-8888-888888888888", "name": "cts_/main.js" }"""))
+            .RespondNoTableDrafts(tables: 2)
+            .RespondNoWebResourceDraft("88888888-8888-8888-8888-888888888888")
             .Respond(HttpStatusCode.NoContent);
 
         var json = (await _dv.RunOkAsync("publish", "--table", "account", "--table", "contact", "--web-resource", "cts_/main.js", "--json")).Json();
@@ -30,6 +35,9 @@ public sealed class PublishCommandTests : IDisposable
         Assert.Equal(["account", "contact"], json.GetProperty("tables").EnumerateArray().Select(t => t.GetString()));
         Assert.Empty(json.GetProperty("choices").EnumerateArray());
         Assert.Equal("cts_/main.js", Assert.Single(json.GetProperty("webResources").EnumerateArray()).GetString());
+        Assert.False(json.GetProperty("dryRun").GetBoolean());
+        Assert.Empty(json.GetProperty("drafts").EnumerateArray());
+        Assert.Equal(["form", "view", "chart", "webResource"], json.GetProperty("draftsCover").EnumerateArray().Select(k => k.GetString()));
         var publish = _dv.Http.Requests[^1];
         Assert.EndsWith("/PublishXml", publish.Uri.AbsolutePath, StringComparison.Ordinal);
         Assert.Contains(
@@ -41,11 +49,61 @@ public sealed class PublishCommandTests : IDisposable
     [Fact]
     public async Task Publish_names_what_it_published()
     {
-        _dv.Http.Respond(HttpStatusCode.OK, Page(Table("account", custom: false))).Respond(HttpStatusCode.NoContent);
+        _dv.Http.Respond(HttpStatusCode.OK, Page(Table("account", custom: false))).RespondNoTableDrafts().Respond(HttpStatusCode.NoContent);
 
         var output = (await _dv.RunOkAsync("publish", "--table", "account")).Output;
 
-        Assert.Equal("Published table 'account'.", output.Trim());
+        Assert.Equal(
+            [
+                "Published table 'account'.",
+                "No drafts of forms, views, charts or web resources went live.",
+                "Drafts of columns, table properties, the ribbon and choices are not listed.",
+            ],
+            output.TrimEnd().Split(Environment.NewLine));
+    }
+
+    [Fact]
+    public async Task Dry_run_lists_the_drafts_that_would_go_live_and_publishes_nothing()
+    {
+        var view = (string fetchXml) => DraftResponses.Record(
+            ("savedqueryid", ViewId), ("name", "Active Accounts"), ("returnedtypecode", "account"), ("fetchxml", fetchXml), ("layoutxml", "<grid />"));
+        _dv.Http.Respond(HttpStatusCode.OK, Page(Table("account", custom: false)))
+            .Respond(HttpStatusCode.OK, Page())
+            .Respond(HttpStatusCode.OK, Page())
+            .Respond(HttpStatusCode.OK, Page(view("<fetch />")))
+            .Respond(HttpStatusCode.OK, Page(view("<fetch top=\"5\" />")))
+            .Respond(HttpStatusCode.OK, Page())
+            .Respond(HttpStatusCode.OK, Page());
+
+        var json = (await _dv.RunOkAsync("publish", "--table", "account", "--dry-run", "--json")).Json();
+
+        Assert.True(json.GetProperty("dryRun").GetBoolean());
+        var draft = Assert.Single(json.GetProperty("drafts").EnumerateArray());
+        Assert.Equal("view", draft.GetProperty("kind").GetString());
+        Assert.Equal(ViewId, draft.GetProperty("id").GetString());
+        Assert.Equal("Active Accounts", draft.GetProperty("name").GetString());
+        Assert.Equal("account", draft.GetProperty("table").GetString());
+        Assert.Equal("fetchxml", Assert.Single(draft.GetProperty("changed").EnumerateArray()).GetString());
+        Assert.DoesNotContain(_dv.Http.Requests, r => r.Method == HttpMethod.Post);
+    }
+
+    [Fact]
+    public async Task Dry_run_shows_the_drafts_as_a_table_for_people()
+    {
+        _dv.Http.Respond(HttpStatusCode.OK, Page("""{ "webresourceid": "88888888-8888-8888-8888-888888888888", "name": "cts_/main.js" }"""))
+            .Respond(HttpStatusCode.OK, DraftResponses.Record(("webresourceid", "88888888-8888-8888-8888-888888888888"), ("name", "cts_/main.js"), ("content", "YQ==")))
+            .Respond(HttpStatusCode.OK, DraftResponses.Record(("webresourceid", "88888888-8888-8888-8888-888888888888"), ("name", "cts_/main.js"), ("content", "Yg==")));
+
+        var output = (await _dv.RunOkAsync("publish", "--web-resource", "cts_/main.js", "--dry-run")).Output;
+
+        Assert.Equal(
+            [
+                "Would publish web resource 'cts_/main.js'.",
+                "Drafts that would go live:",
+                "KIND          TABLE  NAME          ID                                    CHANGED",
+                "web resource         cts_/main.js  88888888-8888-8888-8888-888888888888  content",
+            ],
+            output.TrimEnd().Split(Environment.NewLine));
     }
 
     [Fact]
@@ -66,6 +124,7 @@ public sealed class PublishCommandTests : IDisposable
     [Theory]
     [InlineData]
     [InlineData("--all", "--table", "account")]
+    [InlineData("--all", "--dry-run")]
     public async Task Publish_needs_either_names_or_all(params string[] options)
     {
         var result = await _dv.RunAsync(["publish", .. options, "--json"]);

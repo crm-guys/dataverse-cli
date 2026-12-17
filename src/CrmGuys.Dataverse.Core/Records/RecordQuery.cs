@@ -23,6 +23,12 @@ public sealed record RecordQuery(string Table)
 
     /// <summary>Gets whether records carry formatted values as annotations, such as the label of a choice.</summary>
     public bool FormattedValues { get; init; }
+
+    /// <summary>
+    /// Gets whether to read the unpublished versions of forms, views, charts or web resources,
+    /// drafts included, instead of the published ones.
+    /// </summary>
+    public bool Unpublished { get; init; }
 }
 
 /// <summary>The records a query returned.</summary>

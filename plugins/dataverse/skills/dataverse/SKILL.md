@@ -87,7 +87,11 @@ A create command whose component exists already succeeds and changes nothing, ex
 
 ### Publishing
 
-Changed forms, views and web resources reach users only once published. `dv publish --table <table>` publishes every unpublished change to that table, also other people's work in progress: say so when you show the command. Prefer `--table`, `--choice` and `--web-resource` over `--all`, which publishes the whole environment and can take many minutes; use `--all` only when the user asks for it. While another publish or import runs, `dv publish` waits on its own for about 10 minutes: do not start it a second time. New tables, columns and choices need no publishing.
+Changed forms, views and web resources reach users only once published. `dv publish --table <table>` publishes every unpublished change to that table, also other people's work in progress. Before you show the command, run it with `--dry-run --json` and show the user the `drafts` it lists, pointing out any that are not theirs; say that drafts of columns, table properties, the ribbon and choices are not listed. After publishing, report the `drafts` of the result as what went live. Prefer `--table`, `--choice` and `--web-resource` over `--all`, which publishes the whole environment and can take many minutes; use `--all` only when the user asks for it. While another publish or import runs, `dv publish` waits on its own for about 10 minutes: do not start it a second time. New tables, columns and choices need no publishing.
+
+### Changing forms, views and web resources
+
+Build a new `formxml`, `fetchxml` or web resource `content` from the unpublished version (`dv record query --table systemform --unpublished ...`), not from the published one, which can be older. `dv record update` on such a record fails with kind `unpublishedChanges` when the record has a draft that differs from the published version; `columns` names what differs. Show the user the draft and ask before adding `--overwrite-draft`, which replaces it: it may be someone else's work, or the user's own earlier update.
 
 ### Deleting
 

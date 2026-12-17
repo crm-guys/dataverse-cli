@@ -65,11 +65,11 @@ public sealed class PublishService
     /// <summary>
     /// Publishes tables, global choices and web resources in one request. Publishing a table
     /// publishes all its unpublished changes: forms, views, columns and ribbon, also those of other
-    /// people.
+    /// people. The drafts of forms, views, charts and web resources that go live are read first.
     /// </summary>
     /// <param name="request">What to publish.</param>
     /// <param name="cancellationToken">Cancels the requests and the waits.</param>
-    /// <returns>What was published, by the names Dataverse knows them by.</returns>
+    /// <returns>What was published, by the names Dataverse knows them by, with the drafts that went live.</returns>
     /// <exception cref="InputException">The request names nothing to publish.</exception>
     /// <exception cref="Schema.SchemaConflictException">A choice name belongs to a global option set that is not a choice.</exception>
     /// <exception cref="DataverseException">
@@ -78,36 +78,26 @@ public sealed class PublishService
     /// </exception>
     public async Task<PublishResult> PublishAsync(PublishRequest request, CancellationToken cancellationToken)
     {
-        ArgumentNullException.ThrowIfNull(request);
-        if (request.Tables.Count + request.Choices.Count + request.WebResources.Count == 0)
-        {
-            throw new InputException("Name at least one table, choice or web resource to publish.");
-        }
-
-        var tables = new List<string>();
-        foreach (var name in Distinct(request.Tables))
-        {
-            tables.Add((await new TableService(_client).GetAsync(name, cancellationToken).ConfigureAwait(false)).LogicalName);
-        }
-
-        var choices = new List<string>();
-        foreach (var name in Distinct(request.Choices))
-        {
-            choices.Add((await new ChoiceService(_client).GetAsync(name, cancellationToken).ConfigureAwait(false)).Name);
-        }
-
-        var webResources = new List<WebResource>();
-        foreach (var name in Distinct(request.WebResources))
-        {
-            webResources.Add(await new WebResourceService(_client).GetAsync(name, cancellationToken).ConfigureAwait(false));
-        }
-
-        var parameters = new Dictionary<string, object?> { ["ParameterXml"] = ParameterXml(tables, choices, webResources.Select(w => w.Id)) };
+        var (result, webResourceIds) = await PrepareAsync(request, cancellationToken).ConfigureAwait(false);
+        var parameters = new Dictionary<string, object?> { ["ParameterXml"] = ParameterXml(result.Tables, result.Choices, webResourceIds) };
         await RetryWhileLockedAsync(
             () => _client.InvokeAsync("PublishXml", parameters, longRunning: true, cancellationToken),
             cancellationToken).ConfigureAwait(false);
-        return new PublishResult(tables, choices, [.. webResources.Select(w => w.Name)]);
+        return result;
     }
+
+    /// <summary>
+    /// Checks what <see cref="PublishAsync"/> would publish and lists the drafts of forms, views,
+    /// charts and web resources it would take live, without publishing anything.
+    /// </summary>
+    /// <param name="request">What to publish.</param>
+    /// <param name="cancellationToken">Cancels the requests.</param>
+    /// <returns>What would be published, by the names Dataverse knows them by, with the drafts that would go live.</returns>
+    /// <exception cref="InputException">The request names nothing to publish.</exception>
+    /// <exception cref="Schema.SchemaConflictException">A choice name belongs to a global option set that is not a choice.</exception>
+    /// <exception cref="DataverseException">A table, choice or web resource does not exist, or a request failed.</exception>
+    public async Task<PublishResult> PreviewAsync(PublishRequest request, CancellationToken cancellationToken) =>
+        (await PrepareAsync(request, cancellationToken).ConfigureAwait(false)).Result;
 
     /// <summary>Publishes all customizations of the environment in a system job and waits for it.</summary>
     /// <param name="cancellationToken">Cancels the requests and the waits; the system job keeps running.</param>
@@ -153,6 +143,50 @@ public sealed class PublishService
     }
 
     private static IEnumerable<string> Distinct(IEnumerable<string> names) => names.Distinct(StringComparer.OrdinalIgnoreCase);
+
+    private async Task<(PublishResult Result, IReadOnlyList<Guid> WebResourceIds)> PrepareAsync(PublishRequest request, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        if (request.Tables.Count + request.Choices.Count + request.WebResources.Count == 0)
+        {
+            throw new InputException("Name at least one table, choice or web resource to publish.");
+        }
+
+        var tables = new List<string>();
+        foreach (var name in Distinct(request.Tables))
+        {
+            tables.Add((await new TableService(_client).GetAsync(name, cancellationToken).ConfigureAwait(false)).LogicalName);
+        }
+
+        var choices = new List<string>();
+        foreach (var name in Distinct(request.Choices))
+        {
+            choices.Add((await new ChoiceService(_client).GetAsync(name, cancellationToken).ConfigureAwait(false)).Name);
+        }
+
+        var webResources = new List<WebResource>();
+        foreach (var name in Distinct(request.WebResources))
+        {
+            webResources.Add(await new WebResourceService(_client).GetAsync(name, cancellationToken).ConfigureAwait(false));
+        }
+
+        var drafts = new List<Draft>();
+        var draftService = new DraftService(_client);
+        foreach (var table in tables)
+        {
+            drafts.AddRange(await draftService.ListAsync(table, cancellationToken).ConfigureAwait(false));
+        }
+
+        foreach (var webResource in webResources)
+        {
+            if (await draftService.GetAsync("webresource", webResource.Id, cancellationToken).ConfigureAwait(false) is { } draft)
+            {
+                drafts.Add(draft);
+            }
+        }
+
+        return (new PublishResult(tables, choices, [.. webResources.Select(w => w.Name)], drafts), [.. webResources.Select(w => w.Id)]);
+    }
 
     private static bool IsCustomizationLock(DataverseException exception) =>
         exception.ErrorCode is { } code && LockErrorCodes.Contains(code);
@@ -238,8 +272,12 @@ public sealed record PublishRequest
     public IReadOnlyList<string> WebResources { get; init; } = [];
 }
 
-/// <summary>What was published.</summary>
+/// <summary>What was published, or would be.</summary>
 /// <param name="Tables">The logical names of the tables.</param>
 /// <param name="Choices">The names of the global choices.</param>
 /// <param name="WebResources">The names of the web resources.</param>
-public sealed record PublishResult(IReadOnlyList<string> Tables, IReadOnlyList<string> Choices, IReadOnlyList<string> WebResources);
+/// <param name="Drafts">
+/// The drafts of forms, views, charts and web resources that went live, read just before
+/// publishing. Drafts of columns, table properties, the ribbon and choices are not listed.
+/// </param>
+public sealed record PublishResult(IReadOnlyList<string> Tables, IReadOnlyList<string> Choices, IReadOnlyList<string> WebResources, IReadOnlyList<Draft> Drafts);

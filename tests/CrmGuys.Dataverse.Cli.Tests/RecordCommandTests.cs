@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json;
+using CrmGuys.Dataverse.Core.Tests.Support;
 using static CrmGuys.Dataverse.Cli.Tests.SchemaResponses;
 
 namespace CrmGuys.Dataverse.Cli.Tests;
@@ -80,6 +81,8 @@ public sealed class RecordCommandTests : IDisposable
     [InlineData("record", "create", "--table", "account")]
     [InlineData("record", "create", "--table", "account", "--data", "{ not json")]
     [InlineData("record", "update", "--table", "account", "--id", "not-a-guid", "--data", "{}")]
+    [InlineData("record", "query", "--fetchxml", "<fetch />", "--unpublished")]
+    [InlineData("record", "query", "--table", "account", "--unpublished")]
     public async Task Invalid_input_is_a_usage_error_before_any_request(params string[] args)
     {
         var result = await _dv.RunAsync(args);
@@ -115,6 +118,50 @@ public sealed class RecordCommandTests : IDisposable
 
         Assert.Equal(RecordId, json.GetProperty("id").GetString());
         Assert.Equal(HttpMethod.Patch, _dv.Http.Requests[1].Method);
+    }
+
+    [Fact]
+    public async Task Update_of_a_form_with_a_draft_fails_with_the_columns_that_differ()
+    {
+        _dv.Http
+            .Respond(HttpStatusCode.OK, Page(Table("systemform", custom: false)))
+            .Respond(HttpStatusCode.OK, DraftResponses.Record(("formid", RecordId), ("name", "Account"), ("objecttypecode", "account"), ("formxml", "<form />")))
+            .Respond(HttpStatusCode.OK, DraftResponses.Record(("formid", RecordId), ("name", "Account"), ("objecttypecode", "account"), ("formxml", "<form><tabs /></form>")));
+
+        var result = await _dv.RunAsync("record", "update", "--table", "systemform", "--id", RecordId, "--data", """{ "formxml": "<form />" }""", "--json");
+
+        Assert.Equal(1, result.ExitCode);
+        var error = result.Json().GetProperty("error");
+        Assert.Equal("unpublishedChanges", error.GetProperty("kind").GetString());
+        Assert.Equal("systemform", error.GetProperty("table").GetString());
+        Assert.Equal(RecordId, error.GetProperty("id").GetString());
+        Assert.Equal("Account", error.GetProperty("name").GetString());
+        Assert.Equal("formxml", Assert.Single(error.GetProperty("columns").EnumerateArray()).GetString());
+        Assert.EndsWith("pass --overwrite-draft to replace them.", error.GetProperty("message").GetString(), StringComparison.Ordinal);
+        Assert.DoesNotContain(_dv.Http.Requests, r => r.Method == HttpMethod.Patch);
+    }
+
+    [Fact]
+    public async Task Update_with_overwrite_draft_patches_without_reading_the_draft()
+    {
+        _dv.Http.Respond(HttpStatusCode.OK, Page(Table("systemform", custom: false))).Respond(HttpStatusCode.NoContent);
+
+        await _dv.RunOkAsync("record", "update", "--table", "systemform", "--id", RecordId, "--data", """{ "formxml": "<form />" }""", "--overwrite-draft");
+
+        Assert.Equal(HttpMethod.Patch, _dv.Http.Requests[1].Method);
+    }
+
+    [Fact]
+    public async Task Query_unpublished_reads_the_drafts()
+    {
+        _dv.Http
+            .Respond(HttpStatusCode.OK, Page(Table("savedquery", custom: false)))
+            .Respond(HttpStatusCode.OK, """{ "value": [ { "savedqueryid": "a", "name": "Active Accounts" } ] }""");
+
+        var json = (await _dv.RunOkAsync("record", "query", "--table", "savedquery", "--select", "savedqueryid,name", "--unpublished", "--json")).Json();
+
+        Assert.Equal(1, json.GetProperty("count").GetInt32());
+        Assert.EndsWith("/savedquerys/Microsoft.Dynamics.CRM.RetrieveUnpublishedMultiple()", _dv.Http.Requests[1].Uri.AbsolutePath, StringComparison.Ordinal);
     }
 
     [Fact]

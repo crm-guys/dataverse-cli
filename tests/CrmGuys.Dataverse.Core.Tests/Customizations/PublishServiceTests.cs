@@ -39,6 +39,8 @@ public sealed class PublishServiceTests : IDisposable
             .Respond(HttpStatusCode.OK, Page(TableServiceTests.TableJson("contact", custom: false)))
             .Respond(HttpStatusCode.OK, ChoiceServiceTests.ChoiceJson())
             .Respond(HttpStatusCode.OK, Page($$"""{ "webresourceid": "{{WebResourceId}}", "name": "cts_/scripts/main.js" }"""))
+            .RespondNoTableDrafts(tables: 2)
+            .RespondNoWebResourceDraft(WebResourceId, "cts_/scripts/main.js")
             .Respond(HttpStatusCode.NoContent);
 
         var result = await Service().PublishAsync(
@@ -48,8 +50,9 @@ public sealed class PublishServiceTests : IDisposable
         Assert.Equal(["account", "contact"], result.Tables);
         Assert.Equal(["cts_priority"], result.Choices);
         Assert.Equal(["cts_/scripts/main.js"], result.WebResources);
+        Assert.Empty(result.Drafts);
         var publish = _api.Handler.Requests[^1];
-        Assert.Equal(5, _api.Handler.Requests.Count);
+        Assert.Equal(19, _api.Handler.Requests.Count);
         Assert.Equal(HttpMethod.Post, publish.Method);
         Assert.EndsWith("/PublishXml", publish.Uri.AbsolutePath, StringComparison.Ordinal);
         Assert.Equal(
@@ -58,6 +61,55 @@ public sealed class PublishServiceTests : IDisposable
                 + $"<webresources><webresource>{{{WebResourceId}}}</webresource></webresources></importexportxml>",
             ParameterXml(publish));
         Assert.Empty(_notices);
+    }
+
+    [Fact]
+    public async Task Publish_returns_the_drafts_that_went_live()
+    {
+        const string ViewId = "20000000-0000-0000-0000-000000000001";
+        string View(string fetchXml) => DraftResponses.Record(
+            ("savedqueryid", ViewId), ("name", "Active Accounts"), ("returnedtypecode", "account"), ("fetchxml", fetchXml), ("layoutxml", "<grid />"));
+        _api.Handler
+            .Respond(HttpStatusCode.OK, Page(TableServiceTests.TableJson("account", custom: false)))
+            .Respond(HttpStatusCode.OK, Page())
+            .Respond(HttpStatusCode.OK, Page())
+            .Respond(HttpStatusCode.OK, Page(View("<fetch />")))
+            .Respond(HttpStatusCode.OK, Page(View("<fetch top=\"5\" />")))
+            .Respond(HttpStatusCode.OK, Page())
+            .Respond(HttpStatusCode.OK, Page())
+            .Respond(HttpStatusCode.NoContent);
+
+        var result = await Service().PublishAsync(new PublishRequest { Tables = ["account"] }, Ct);
+
+        var draft = Assert.Single(result.Drafts);
+        Assert.Equal((DraftKind.View, Guid.Parse(ViewId), "account"), (draft.Kind, draft.Id, draft.Table));
+        Assert.Equal(["fetchxml"], draft.Changed);
+        Assert.EndsWith("/PublishXml", _api.Handler.Requests[^1].Uri.AbsolutePath, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Preview_lists_the_drafts_and_publishes_nothing()
+    {
+        _api.Handler
+            .Respond(HttpStatusCode.OK, Page($$"""{ "webresourceid": "{{WebResourceId}}", "name": "cts_/main.js" }"""))
+            .Respond(HttpStatusCode.OK, DraftResponses.Record(("webresourceid", WebResourceId), ("name", "cts_/main.js"), ("content", "YQ==")))
+            .Respond(HttpStatusCode.OK, DraftResponses.Record(("webresourceid", WebResourceId), ("name", "cts_/main.js"), ("content", "Yg==")));
+
+        var result = await Service().PreviewAsync(new PublishRequest { WebResources = ["cts_/main.js"] }, Ct);
+
+        Assert.Equal(["cts_/main.js"], result.WebResources);
+        var draft = Assert.Single(result.Drafts);
+        Assert.Equal(DraftKind.WebResource, draft.Kind);
+        Assert.Equal(["content"], draft.Changed);
+        Assert.DoesNotContain(_api.Handler.Requests, r => r.Method == HttpMethod.Post);
+    }
+
+    [Fact]
+    public async Task Preview_without_names_is_an_input_error()
+    {
+        await Assert.ThrowsAsync<InputException>(() => Service().PreviewAsync(new PublishRequest(), Ct));
+
+        Assert.Empty(_api.Handler.Requests);
     }
 
     [Fact]
@@ -84,6 +136,7 @@ public sealed class PublishServiceTests : IDisposable
     {
         _api.Handler
             .Respond(HttpStatusCode.OK, Page(TableServiceTests.TableJson("account", custom: false)))
+            .RespondNoTableDrafts()
             .Respond(HttpStatusCode.BadRequest, Locked)
             .Respond(HttpStatusCode.NoContent);
         var service = Service();
@@ -104,7 +157,7 @@ public sealed class PublishServiceTests : IDisposable
         // Dataverse answers a publish during another publish with 429 and SolutionConcurrencyFailure
         const string Concurrency =
             """{ "error": { "code": "0x80071151", "message": "Cannot start the requested operation [Publish] because there is another [PublishAll] running at this moment." } }""";
-        _api.Handler.Respond(HttpStatusCode.OK, Page(TableServiceTests.TableJson("account", custom: false)));
+        _api.Handler.Respond(HttpStatusCode.OK, Page(TableServiceTests.TableJson("account", custom: false))).RespondNoTableDrafts();
         for (var i = 0; i < 6; i++)
         {
             _api.Handler.Respond(HttpStatusCode.TooManyRequests, Concurrency);
@@ -122,7 +175,7 @@ public sealed class PublishServiceTests : IDisposable
     [Fact]
     public async Task Publish_gives_up_when_other_customizations_keep_running()
     {
-        _api.Handler.Respond(HttpStatusCode.OK, Page(TableServiceTests.TableJson("account", custom: false)));
+        _api.Handler.Respond(HttpStatusCode.OK, Page(TableServiceTests.TableJson("account", custom: false))).RespondNoTableDrafts();
         for (var i = 0; i < 80; i++)
         {
             _api.Handler.Respond(HttpStatusCode.BadRequest, Locked);
@@ -143,6 +196,7 @@ public sealed class PublishServiceTests : IDisposable
     {
         _api.Handler
             .Respond(HttpStatusCode.OK, Page(TableServiceTests.TableJson("account", custom: false)))
+            .RespondNoTableDrafts()
             .Respond(HttpStatusCode.Forbidden, """{ "error": { "code": "0x80040220", "message": "Principal user is missing prvPublishCustomization privilege." } }""");
 
         var error = await Assert.ThrowsAsync<DataverseException>(() => Service().PublishAsync(new PublishRequest { Tables = ["account"] }, Ct));
