@@ -273,6 +273,8 @@ Tables are given by logical name. `dv record query` reads every page, up to `--t
 
 Every command accepts `--profile` and `--json`. With `--json`, standard output receives exactly one JSON document: the result, or on failure an error object such as `{"error": {"kind": "dataverse", "message": "...", "status": 403, "code": "0x80040220"}}`. Messages for people go to standard error.
 
+Output written to a file or a pipe is UTF-8, also on Windows, whatever code page the console has; a console shows every character as it is. PowerShell decodes the output of programs with the console's code page, so run `[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new()` before reading `dv` output into a variable or a cmdlet, as for other programs that write UTF-8.
+
 | Exit code | Meaning |
 |---|---|
 | 0 | Success |
