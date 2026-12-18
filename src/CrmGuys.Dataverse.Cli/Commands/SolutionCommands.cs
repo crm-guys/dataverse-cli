@@ -1,5 +1,6 @@
 using System.CommandLine;
 using System.CommandLine.Parsing;
+using System.Globalization;
 using CrmGuys.Dataverse.Core;
 using CrmGuys.Dataverse.Core.Authentication;
 using CrmGuys.Dataverse.Core.Profiles;
@@ -17,11 +18,12 @@ internal static class SolutionCommands
     /// <param name="services">The services of the run.</param>
     /// <returns>The command.</returns>
     internal static Command Create(GlobalOptions globals, IServiceProvider services) =>
-        new("solution", "List, create and select solutions, add existing components to them, and manage their versions.")
+        new("solution", "List, create and select solutions, list their components and add existing ones, and manage their versions.")
         {
             List(globals, services),
             CreateCommand(globals, services),
             Select(globals, services),
+            ListComponents(globals, services),
             AddComponent(globals, services),
             new Command("version", "Get, set and increment the version of a solution.")
             {
@@ -127,6 +129,35 @@ internal static class SolutionCommands
             context.WriteResult(new { profile = updated }, output =>
                 output.WriteLine(
                     $"Profile '{updated.Name}' now uses solution '{solution.UniqueName}' and publisher '{solution.Publisher.UniqueName}' (prefix {solution.Publisher.Prefix})."));
+        });
+        return command;
+    }
+
+    private static Command ListComponents(GlobalOptions globals, IServiceProvider services)
+    {
+        var type = new Option<string?>("--type")
+        {
+            Description = "Only components of this type, as a flat list in which each names the component it belongs to: "
+                + "a type name such as table, column, form, view, webResource, modelDrivenApp or appsetting, or a component type number.",
+            HelpName = "type",
+        };
+        var solutionOption = SolutionOption();
+        var command = new Command(
+            "list-components",
+            "List the components of a solution by type and name, the parts of a table or app nested below it. "
+                + "A table's behavior says what it brings along: its properties and every part (all), "
+                + "its properties and the listed parts (withoutSubcomponents), or only the listed parts (shell).")
+        {
+            type, solutionOption,
+        };
+        command.SetHandler(globals, services, async (context, cancellationToken) =>
+        {
+            var (target, uniqueName) = Target(context, solutionOption);
+            var typeName = context.ParseResult.GetValue(type);
+            var listing = await new ComponentListService(context.Connect(target))
+                .ListAsync(uniqueName, typeName, cancellationToken).ConfigureAwait(false);
+
+            context.WriteResult(listing, output => WriteListing(output, listing, typeName));
         });
         return command;
     }
@@ -262,6 +293,46 @@ internal static class SolutionCommands
     private static void WriteChange(CommandContext context, SolutionVersionChange change) =>
         context.WriteResult(change, output =>
             output.WriteLine($"Solution '{change.UniqueName}': {change.PreviousVersion} -> {change.Version}"));
+
+    private static void WriteListing(TextWriter output, ComponentListing listing, string? type)
+    {
+        var rows = Flatten(listing.Components, parent: null)
+            .OrderBy(row => row.Component.ComponentType)
+            .ThenBy(row => row.Parent, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(row => row.Component.Name, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        if (rows.Count == 0)
+        {
+            output.WriteLine(type is null
+                ? $"Solution '{listing.Solution}' holds no components."
+                : $"Solution '{listing.Solution}' holds no components of type '{type}'.");
+            return;
+        }
+
+        var table = new TextTable("TYPE", "NAME", "PARENT", "BEHAVIOR", "ID");
+        foreach (var (component, parent) in rows)
+        {
+            var behavior = component.Behavior switch
+            {
+                TableBehavior.All => "all",
+                TableBehavior.WithoutSubcomponents => "withoutSubcomponents",
+                TableBehavior.Shell => "shell",
+                _ => null,
+            };
+            table.Add(
+                component.Type ?? component.ComponentType.ToString(CultureInfo.InvariantCulture),
+                component.Name,
+                parent,
+                behavior,
+                component.Id.ToString());
+        }
+
+        table.Write(output);
+    }
+
+    private static IEnumerable<(ListedComponent Component, string? Parent)> Flatten(IEnumerable<ListedComponent> components, string? parent) =>
+        components.SelectMany(component =>
+            Flatten(component.Components ?? [], component.Name).Prepend((component, parent ?? component.Parent?.Name)));
 
     private static void WriteAddition(TextWriter output, ComponentAddition addition)
     {
