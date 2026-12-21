@@ -131,6 +131,33 @@ public sealed class DataverseClient
     }
 
     /// <summary>
+    /// Replaces a metadata item, such as a column definition, with the body given. Dataverse
+    /// changes metadata only this way: the body must hold every property, also those that stay.
+    /// </summary>
+    /// <param name="path">The item, such as <c>EntityDefinitions(&lt;id&gt;)/Attributes(&lt;id&gt;)</c>, relative to the Web API.</param>
+    /// <param name="definition">The whole definition, serialized as JSON.</param>
+    /// <param name="headers">Extra request headers, such as <c>MSCRM.MergeLabels</c>, or <see langword="null"/> for none.</param>
+    /// <param name="longRunning">Whether the request may take <see cref="DataverseClientOptions.LongRunningAttemptTimeout"/>, as metadata changes do.</param>
+    /// <param name="cancellationToken">Cancels the request.</param>
+    /// <returns>A task that completes when Dataverse accepted the definition.</returns>
+    /// <exception cref="DataverseException">The request failed.</exception>
+    public async Task ReplaceAsync(
+        string path,
+        object definition,
+        IReadOnlyDictionary<string, string>? headers,
+        bool longRunning,
+        CancellationToken cancellationToken)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Put, Relative(path))
+        {
+            Content = JsonContent.Create(definition, options: JsonOptions),
+        };
+        AddHeaders(request, headers);
+        request.Options.Set(DataverseRequest.LongRunning, longRunning);
+        using var response = await SendAsync(request, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
     /// Creates a record or metadata item without reading it back, and returns the ID Dataverse
     /// reports in the <c>OData-EntityId</c> header.
     /// </summary>

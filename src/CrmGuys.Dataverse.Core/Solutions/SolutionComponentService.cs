@@ -117,6 +117,17 @@ public sealed class SolutionComponentService
             .ConfigureAwait(false);
     }
 
+    /// <summary>Adds a column that was read already to an unmanaged solution, and its table as a shell when the solution does not hold it yet.</summary>
+    /// <param name="solution">The unmanaged solution.</param>
+    /// <param name="table">The table the column belongs to.</param>
+    /// <param name="columnId">The metadata ID of the column.</param>
+    /// <param name="column">The logical name of the column.</param>
+    /// <param name="cancellationToken">Cancels the requests.</param>
+    /// <returns>The column and whether it and its table were added.</returns>
+    /// <exception cref="DataverseException">A request failed.</exception>
+    internal Task<ComponentAddition> AddColumnAsync(Solution solution, Table table, Guid columnId, string column, CancellationToken cancellationToken) =>
+        AddComponentAsync(solution, ComponentKind.Column, SolutionComponents.Attribute, columnId, column, table, requiredComponents: false, cancellationToken);
+
     /// <summary>Adds a web resource to a solution.</summary>
     /// <param name="solution">The unique name of the unmanaged solution.</param>
     /// <param name="name">The name of the web resource, such as <c>cts_/scripts/main.js</c>.</param>

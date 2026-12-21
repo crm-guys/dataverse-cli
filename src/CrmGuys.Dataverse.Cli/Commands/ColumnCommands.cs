@@ -1,4 +1,5 @@
 using System.CommandLine;
+using CrmGuys.Dataverse.Core;
 using CrmGuys.Dataverse.Core.Columns;
 using CrmGuys.Dataverse.Core.Labels;
 using CrmGuys.Dataverse.Core.Schema;
@@ -20,7 +21,84 @@ internal static class ColumnCommands
             add.Subcommands.Add(kind(globals, services));
         }
 
-        return new Command("column", "Add columns to tables.") { add };
+        return new Command("column", "Add columns to tables and change the labels of existing columns.") { add, Update(globals, services) };
+    }
+
+    private static Command Update(GlobalOptions globals, IServiceProvider services)
+    {
+        var table = new Option<string>("--table") { Description = "The logical name of the table the column belongs to.", HelpName = "table", Required = true };
+        var column = new Option<string>("--column") { Description = "The logical name of the column, such as createdon.", HelpName = "logical-name", Required = true };
+        var displayName = SchemaOptions.Label(
+            "--display-name", "The new display name. Only the languages given change; the others keep their text.", required: false);
+        var description = SchemaOptions.Label(
+            "--description", "The new description. Only the languages given change; the others keep their text.", required: false);
+        var solution = new Option<string?>("--solution")
+        {
+            Description = "The unmanaged solution to add the column to, with its table as a shell. Defaults to the profile's solution.",
+            HelpName = "unique-name",
+        };
+        var language = LanguageOptions.CommandLanguage();
+        var command = new Command(
+            "update",
+            "Change the display name or description of an existing column, also a system column, and add the column to an unmanaged solution. "
+                + "Publish the table afterwards so that apps show the change.")
+        {
+            table, column, displayName, description, solution, language,
+        };
+        command.SetHandler(globals, services, async (context, cancellationToken) =>
+        {
+            var newDisplayName = context.ParseResult.GetValue(displayName);
+            var newDescription = context.ParseResult.GetValue(description);
+            if (newDisplayName is null && newDescription is null)
+            {
+                throw new InputException("Name a label to change: --display-name, --description or both.");
+            }
+
+            var target = context.RequireTarget();
+            var client = context.Connect(target);
+            var schema = await context.LoadSchemaContextAsync(target, client, solution, language, cancellationToken).ConfigureAwait(false);
+            var change = await new ColumnService(client).UpdateLabelsAsync(
+                context.ParseResult.GetRequiredValue(table),
+                context.ParseResult.GetRequiredValue(column),
+                newDisplayName,
+                newDescription,
+                schema,
+                cancellationToken).ConfigureAwait(false);
+
+            context.WriteResult(change, output => WriteLabelChange(output, change));
+        });
+        return command;
+    }
+
+    private static void WriteLabelChange(TextWriter output, ColumnLabelChange change)
+    {
+        var what = $"column '{change.Column}' on table '{change.Table}'";
+        if (change.Changed)
+        {
+            var labels = new[] { ("display name", change.DisplayName), ("description", change.Description) }
+                .Where(l => l.Item2 is not null)
+                .Select(l => $"{l.Item1} ({string.Join(", ", l.Item2!.Keys)})");
+            output.WriteLine($"Changed the {string.Join(" and ", labels)} of {what}.");
+        }
+        else
+        {
+            output.WriteLine($"The labels of {what} have these texts already; left them unchanged.");
+        }
+
+        if (change.TableAddedToSolution)
+        {
+            output.WriteLine($"Added table '{change.Table}' to solution '{change.Solution}' as a shell, without its columns, forms, views or properties.");
+        }
+
+        if (change.AddedToSolution)
+        {
+            output.WriteLine($"Added {what} to solution '{change.Solution}'.");
+        }
+
+        if (change.Changed)
+        {
+            output.WriteLine($"Apps show the new labels once the table is published: dv publish --table {change.Table}");
+        }
     }
 
     private static IEnumerable<Func<GlobalOptions, IServiceProvider, Command>> Kinds() =>

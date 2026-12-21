@@ -156,6 +156,91 @@ public sealed class ColumnCommandTests : IDisposable
         Assert.Empty(_dv.Http.Requests);
     }
 
+    private static string Definition(string german, bool logical = false) =>
+        $$"""
+        {
+          "@odata.type": "#Microsoft.Dynamics.CRM.DateTimeAttributeMetadata",
+          "LogicalName": "createdon", "MetadataId": "{{ColumnId}}", "IsLogical": {{(logical ? "true" : "false")}},
+          "IsRenameable": { "Value": true },
+          "DisplayName": { "LocalizedLabels": [ { "Label": "Created On", "LanguageCode": 1033 }, { "Label": "{{german}}", "LanguageCode": 1031 } ] },
+          "Description": { "LocalizedLabels": [] }
+        }
+        """;
+
+    private static string[] Update(params string[] options) =>
+        ["column", "update", "--table", "cts_project", "--column", "createdon", "--language", "1031", .. options];
+
+    private void RespondColumn(string german, string after, bool logical = false) =>
+        _dv.Http.RespondSchemaContext()
+            .Respond(HttpStatusCode.OK, Page(Table()))
+            .Respond(HttpStatusCode.OK, Page($$"""{ "LogicalName": "createdon", "SchemaName": "CreatedOn", "MetadataId": "{{ColumnId}}", "AttributeTypeName": { "Value": "DateTimeType" } }"""))
+            .Respond(HttpStatusCode.OK, Definition(german))
+            .Respond(HttpStatusCode.NoContent)
+            .Respond(HttpStatusCode.OK, Definition(after, logical));
+
+    [Fact]
+    public async Task Update_changes_a_label_and_says_how_to_publish()
+    {
+        RespondColumn("Created On", "Erstellt am");
+        _dv.Http.Respond(HttpStatusCode.OK, Page()).Respond(HttpStatusCode.OK, Page()).Respond(HttpStatusCode.OK, "{}").Respond(HttpStatusCode.OK, "{}");
+
+        var output = (await _dv.RunOkAsync(Update("--display-name", "Erstellt am"))).Output;
+
+        Assert.Equal(
+            """
+            Changed the display name (1031) of column 'createdon' on table 'cts_project'.
+            Added table 'cts_project' to solution 'contoso_core' as a shell, without its columns, forms, views or properties.
+            Added column 'createdon' on table 'cts_project' to solution 'contoso_core'.
+            Apps show the new labels once the table is published: dv publish --table cts_project
+            """,
+            output.Trim().ReplaceLineEndings("\n"));
+        var put = Assert.Single(_dv.Http.Requests, r => r.Method == HttpMethod.Put);
+        Assert.Equal("true", put.Header("MSCRM.MergeLabels"));
+    }
+
+    [Fact]
+    public async Task Update_writes_the_result_as_json()
+    {
+        RespondColumn("Created On", "Erstellt am");
+        _dv.Http.Respond(HttpStatusCode.OK, InSolution);
+
+        var json = (await _dv.RunOkAsync([.. Update("--display-name", "Erstellt am|1033=Created On"), "--json"])).Json();
+
+        Assert.Equal("cts_project", json.GetProperty("table").GetString());
+        Assert.Equal("createdon", json.GetProperty("column").GetString());
+        Assert.Equal("Erstellt am", json.GetProperty("displayName").GetProperty("1031").GetString());
+        Assert.Equal("Created On", json.GetProperty("displayName").GetProperty("1033").GetString());
+        Assert.False(json.TryGetProperty("description", out _));
+        Assert.False(json.GetProperty("addedToSolution").GetBoolean());
+        Assert.Equal("contoso_core", json.GetProperty("solution").GetString());
+    }
+
+    [Fact]
+    public async Task Update_reports_a_change_that_Dataverse_ignored()
+    {
+        RespondColumn("Besitzer (Team)", "Besitzer (Team)", logical: true);
+
+        var result = await _dv.RunAsync([.. Update("--display-name", "Team"), "--json"]);
+
+        Assert.Equal(1, result.ExitCode);
+        var error = result.Json().GetProperty("error");
+        Assert.Equal("notApplied", error.GetProperty("kind").GetString());
+        Assert.Equal("createdon", error.GetProperty("column").GetString());
+        Assert.Equal(1031, error.GetProperty("labels").GetProperty("displayName")[0].GetInt32());
+        Assert.True(error.GetProperty("isLogical").GetBoolean());
+        Assert.DoesNotContain(_dv.Http.Requests, r => r.Method == HttpMethod.Post);
+    }
+
+    [Fact]
+    public async Task Update_needs_a_label()
+    {
+        var result = await _dv.RunAsync([.. Update(), "--json"]);
+
+        Assert.Equal(2, result.ExitCode);
+        Assert.Equal("usage", result.Json().GetProperty("error").GetProperty("kind").GetString());
+        Assert.Empty(_dv.Http.Requests);
+    }
+
     [Theory]
     [InlineData("text")]
     [InlineData("memo")]

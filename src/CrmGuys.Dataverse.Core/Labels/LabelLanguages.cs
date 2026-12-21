@@ -67,6 +67,28 @@ public sealed class LabelLanguages
     /// <exception cref="InputException">A language is not provisioned, appears twice, or the base language is missing.</exception>
     public Label Resolve(LabelText text, string what)
     {
+        var label = ResolveChange(text, what);
+        if (!label.Texts.ContainsKey(BaseLanguage))
+        {
+            throw new InputException(string.Create(
+                CultureInfo.InvariantCulture,
+                $"The {what} '{text}' needs a text in {BaseLanguage}, the base language of the environment: add |{BaseLanguage}=<text>."));
+        }
+
+        return label;
+    }
+
+    /// <summary>
+    /// Resolves a label text for a change of an existing label: the default text in the default
+    /// language plus the translations. Every language must be provisioned. The base language may
+    /// be left out, because Dataverse keeps the texts of the languages a change does not name.
+    /// </summary>
+    /// <param name="text">The label text.</param>
+    /// <param name="what">What the label is for, used in messages, such as <c>display name</c>.</param>
+    /// <returns>The texts to change.</returns>
+    /// <exception cref="InputException">A language is not provisioned or appears twice.</exception>
+    public Label ResolveChange(LabelText text, string what)
+    {
         ArgumentNullException.ThrowIfNull(text);
         var texts = new SortedDictionary<int, string> { [DefaultLanguage] = text.Text };
         foreach (var (lcid, translation) in text.Translations)
@@ -85,13 +107,6 @@ public sealed class LabelLanguages
             throw new InputException(string.Create(
                 CultureInfo.InvariantCulture,
                 $"The {what} '{text}' uses language {string.Join(", ", missing)}, which is not provisioned in the environment; provisioned are {string.Join(", ", Provisioned)}."));
-        }
-
-        if (!texts.ContainsKey(BaseLanguage))
-        {
-            throw new InputException(string.Create(
-                CultureInfo.InvariantCulture,
-                $"The {what} '{text}' needs a text in {BaseLanguage}, the base language of the environment: add |{BaseLanguage}=<text>."));
         }
 
         return new Label(texts);

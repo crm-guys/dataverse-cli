@@ -1,5 +1,6 @@
 using CrmGuys.Dataverse.Core;
 using CrmGuys.Dataverse.Core.Authentication;
+using CrmGuys.Dataverse.Core.Columns;
 using CrmGuys.Dataverse.Core.Customizations;
 using CrmGuys.Dataverse.Core.Profiles;
 using CrmGuys.Dataverse.Core.Schema;
@@ -48,6 +49,17 @@ internal sealed record CommandFailure(string Kind, string Message, int ExitCode)
                 ["id"] = unpublished.Draft?.Id,
                 ["name"] = unpublished.Draft?.Name,
                 ["columns"] = unpublished.Draft?.Changed,
+            },
+        },
+        LabelsNotAppliedException notApplied => new("notApplied", notApplied.Message, ExitCodes.Failure)
+        {
+            Details = new Dictionary<string, object?>
+            {
+                ["table"] = notApplied.Table,
+                ["column"] = notApplied.Column,
+                ["labels"] = notApplied.Labels,
+                ["isRenameable"] = notApplied.IsRenameable,
+                ["isLogical"] = notApplied.IsLogical,
             },
         },
         DataverseException dataverse => new("dataverse", dataverse.Message, ExitCodes.Failure)

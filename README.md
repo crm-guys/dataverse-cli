@@ -292,6 +292,15 @@ Choice options get the values `<option value prefix> × 10000`, plus 1 for each 
 
 Before it creates a column, `dv column add` adds the column's table, and the tables a lookup, customer or polymorphic column refers to, such as account, to the solution as a shell, without their columns, forms, views or properties. Left to Dataverse, creating the column would add them with their properties, and importing the solution would overwrite those in the target environment. A table the solution holds already, in any form, stays as it is. The result lists the tables added as a shell (`tablesAddedToSolution`).
 
+```powershell
+dv column update --table opportunity --column createdon --language 1031 --display-name "Erstellt am"
+dv column update --table cts_project --column cts_code --description "Internal code|1031=Interner Code"
+```
+
+`dv column update` changes the display name or description of a column that exists already, also a system column of a managed table. Only the languages given change; every other language keeps its text. The labels are written as for `dv column add`, but may leave out the base language. The column then goes into the solution, `--solution` or the profile's, with its table as a shell when the solution does not hold it yet, so that an export carries the new labels without the table's properties. A label that has the text already is not sent again, and the result says `changed: false`. The new text shows in `dv table metadata` right away; apps show it once the table is published with `dv publish --table <table>`.
+
+`dv` reads the column back after the change, because Dataverse accepts a change it ignores. It does so for logical columns such as `owningteam` and `owninguser` (`IsLogical` true), whatever `isRenameable` says. Such a change fails with error kind `notApplied`, and the column is not added to the solution.
+
 ### Records
 
 ```powershell
@@ -336,6 +345,7 @@ The `kind` of the error object says what failed:
 | `approvalRequired` | 1 | The tenant has not approved the app; `adminConsentUrl` and `loginCommand` are the ways out |
 | `tokenCacheUnavailable` | 1 | No encrypted token cache on this machine, and no opt-in to an unencrypted one |
 | `authentication` | 1 | Entra rejected the sign-in, for example an invalid client secret; `entraErrorCode` holds its `AADSTS` code |
+| `notApplied` | 1 | `dv column update` changed a label, but Dataverse kept the old text; `table`, `column`, `labels` (the languages of each label) and `isLogical` describe it |
 | `dataverse` | 1 | Dataverse returned an error; `status` and `code` hold its HTTP status and error code |
 
 Requests that Dataverse throttles (HTTP 429) are retried after the `Retry-After` delay it sends. Server errors, timeouts and network failures are retried only for requests that are safe to repeat.
