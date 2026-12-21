@@ -155,7 +155,7 @@ New, not ported:
 
 New, not ported:
 
-- `dv table metadata` keeps `displayName`, `pluralName` and `description` in the caller's language and adds `displayNames`, `pluralNames` and `descriptions` with every language by LCID, read from `LocalizedLabels` in the same request. Always in `--json`, without a flag, so a script does not have to handle a field that is a string or an object depending on an option.
+- `dv table metadata` keeps `displayName`, `pluralName` and `description` as text in the caller's language. `--all-languages` adds `displayNames`, `pluralNames` and `descriptions` with every language by LCID, read from `LocalizedLabels` in the same request; without it they are left out. The switch only adds fields and never changes a field's type. Always adding them tripled the `--json` of account in an environment with 7 languages (113 KB to 370 KB for 337 columns); without the switch it is 168 KB, the rest of the growth being the column descriptions and flags.
 - Columns add `isManaged`, `isCustomizable` and `isRenameable` (the `Value` of the managed properties), which explain why a label cannot be changed.
 - `--column` reads only the named columns through `$filter` inside `$expand=Attributes(...)`, which the metadata endpoint accepts. A name the table does not have is an error.
 - A column label changed with a metadata `PUT` and `MSCRM.MergeLabels: true` shows in `EntityDefinitions` before publishing. `RetrieveEntity` returned the same texts with `RetrieveAsIfPublished` false and true.

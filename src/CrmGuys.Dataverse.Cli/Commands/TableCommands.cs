@@ -128,17 +128,23 @@ internal static class TableCommands
         var table = new Argument<string>("table") { Description = "The logical name of the table, such as account or cts_project." };
         var column = new Option<string[]>("--column")
         {
-            Description = "Show only this column, with its labels in every language, its description and its flags. Repeat for more columns.",
+            Description = "Show only this column, with its description and its flags. Repeat for more columns.",
             HelpName = "logical-name",
             Arity = ArgumentArity.ZeroOrMore,
             AllowMultipleArgumentsPerToken = false,
         };
-        var command = new Command("metadata", "Show a table and its columns.") { table, column };
+        var allLanguages = new Option<bool>("--all-languages")
+        {
+            Description = "Add the labels and descriptions in every language: displayNames, pluralNames and descriptions with --json, every language with --column.",
+        };
+        var command = new Command("metadata", "Show a table and its columns.") { table, column, allLanguages };
         command.SetHandler(globals, services, async (context, cancellationToken) =>
         {
             var columnNames = context.ParseResult.GetValue(column) ?? [];
+            var everyLanguage = context.ParseResult.GetValue(allLanguages);
             var client = context.Connect(context.RequireTarget());
-            var metadata = await new TableService(client).GetMetadataAsync(context.ParseResult.GetRequiredValue(table), columnNames, cancellationToken)
+            var metadata = await new TableService(client)
+                .GetMetadataAsync(context.ParseResult.GetRequiredValue(table), columnNames, everyLanguage, cancellationToken)
                 .ConfigureAwait(false);
 
             context.WriteResult(new { table = metadata }, output =>
@@ -153,7 +159,7 @@ internal static class TableCommands
                     foreach (var c in metadata.Columns)
                     {
                         output.WriteLine();
-                        WriteColumn(output, c);
+                        WriteColumn(output, c, everyLanguage);
                     }
 
                     return;
@@ -173,13 +179,22 @@ internal static class TableCommands
         return command;
     }
 
-    private static void WriteColumn(TextWriter output, ColumnMetadata column)
+    private static void WriteColumn(TextWriter output, ColumnMetadata column, bool everyLanguage)
     {
         output.WriteLine($"Column:       {column.LogicalName}");
         output.WriteLine($"Schema name:  {column.SchemaName}");
         output.WriteLine($"Type:         {column.Type}");
-        WriteTexts(output, "Display name:", column.DisplayNames);
-        WriteTexts(output, "Description:", column.Descriptions);
+        if (everyLanguage)
+        {
+            WriteTexts(output, "Display name:", column.DisplayNames);
+            WriteTexts(output, "Description:", column.Descriptions);
+        }
+        else
+        {
+            output.WriteLine($"Display name: {column.DisplayName ?? "(none)"}");
+            output.WriteLine($"Description:  {column.Description ?? "(none)"}");
+        }
+
         output.WriteLine($"Required:     {column.RequiredLevel}");
         output.WriteLine($"Create:       {YesNo(column.IsValidForCreate)}");
         output.WriteLine($"Update:       {YesNo(column.IsValidForUpdate)}");
@@ -190,9 +205,9 @@ internal static class TableCommands
         output.WriteLine($"Renameable:   {YesNo(column.IsRenameable)}");
     }
 
-    private static void WriteTexts(TextWriter output, string heading, IReadOnlyDictionary<int, string> texts)
+    private static void WriteTexts(TextWriter output, string heading, IReadOnlyDictionary<int, string>? texts)
     {
-        if (texts.Count == 0)
+        if (texts is null || texts.Count == 0)
         {
             output.WriteLine($"{heading,-13} (none)");
             return;

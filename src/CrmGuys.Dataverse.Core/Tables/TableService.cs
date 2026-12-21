@@ -48,10 +48,12 @@ public sealed class TableService
     /// <summary>Reads a table with its columns.</summary>
     /// <param name="logicalName">The logical name.</param>
     /// <param name="columns">The logical names of the columns to read; every column when <see langword="null"/> or empty.</param>
+    /// <param name="allLanguages">Whether to add the labels and descriptions in every language.</param>
     /// <param name="cancellationToken">Cancels the requests.</param>
     /// <returns>The table and its columns.</returns>
     /// <exception cref="DataverseException">No table has that logical name, the table lacks a named column, or a request failed.</exception>
-    public async Task<TableMetadata> GetMetadataAsync(string logicalName, IReadOnlyCollection<string>? columns, CancellationToken cancellationToken)
+    public async Task<TableMetadata> GetMetadataAsync(
+        string logicalName, IReadOnlyCollection<string>? columns, bool allLanguages, CancellationToken cancellationToken)
     {
         var table = await GetAsync(logicalName, cancellationToken).ConfigureAwait(false);
         var names = (columns ?? []).Select(c => c.ToLowerInvariant()).Distinct(StringComparer.Ordinal).ToList();
@@ -74,18 +76,18 @@ public sealed class TableService
             record.LogicalName,
             record.SchemaName,
             record.DisplayName?.Text,
-            LabelRecord.Texts(record.DisplayName),
+            Texts(record.DisplayName, allLanguages),
             record.DisplayCollectionName?.Text,
-            LabelRecord.Texts(record.DisplayCollectionName),
+            Texts(record.DisplayCollectionName, allLanguages),
             record.Description?.Text,
-            LabelRecord.Texts(record.Description),
+            Texts(record.Description, allLanguages),
             record.EntitySetName,
             record.MetadataId,
             record.PrimaryIdAttribute,
             record.PrimaryNameAttribute,
             record.OwnershipType,
             record.IsCustomEntity ?? false,
-            [.. attributes.OrderBy(a => a.LogicalName, StringComparer.Ordinal).Select(a => a.ToColumn())]);
+            [.. attributes.OrderBy(a => a.LogicalName, StringComparer.Ordinal).Select(a => a.ToColumn(allLanguages))]);
     }
 
     /// <summary>
@@ -183,6 +185,9 @@ public sealed class TableService
         return payload;
     }
 
+    private static IReadOnlyDictionary<int, string>? Texts(LabelRecord? label, bool allLanguages) =>
+        allLanguages ? LabelRecord.Texts(label) : null;
+
     private static string? TypeName(string? attributeTypeName) =>
         attributeTypeName is not null && attributeTypeName.EndsWith("Type", StringComparison.Ordinal)
             ? attributeTypeName[..^"Type".Length]
@@ -270,14 +275,14 @@ public sealed class TableService
         [JsonPropertyName("IsRenameable")]
         public ManagedPropertyRecord? IsRenameable { get; set; }
 
-        public ColumnMetadata ToColumn() => new(
+        public ColumnMetadata ToColumn(bool allLanguages) => new(
             LogicalName,
             SchemaName,
             TypeName(AttributeTypeName?.Value),
             DisplayName?.Text,
-            LabelRecord.Texts(DisplayName),
+            Texts(DisplayName, allLanguages),
             Description?.Text,
-            LabelRecord.Texts(Description),
+            Texts(Description, allLanguages),
             RequiredLevel?.Value,
             IsCustomAttribute ?? false,
             IsValidForCreate ?? false,

@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using CrmGuys.Dataverse.Core.Labels;
 
 namespace CrmGuys.Dataverse.Core.Tables;
@@ -62,11 +63,11 @@ public sealed record NewTable(string SchemaName, LabelText DisplayName, LabelTex
 /// <param name="LogicalName">The logical name.</param>
 /// <param name="SchemaName">The schema name.</param>
 /// <param name="DisplayName">The display name in the user's language, if any.</param>
-/// <param name="DisplayNames">The display name in every language that has one, by language code.</param>
+/// <param name="DisplayNames">The display name in every language that has one, by language code; <see langword="null"/> unless all languages were read.</param>
 /// <param name="PluralName">The plural display name in the user's language, if any.</param>
-/// <param name="PluralNames">The plural display name in every language that has one, by language code.</param>
+/// <param name="PluralNames">The plural display name in every language that has one, by language code; <see langword="null"/> unless all languages were read.</param>
 /// <param name="Description">The description in the user's language, if any.</param>
-/// <param name="Descriptions">The description in every language that has one, by language code.</param>
+/// <param name="Descriptions">The description in every language that has one, by language code; <see langword="null"/> unless all languages were read.</param>
 /// <param name="EntitySetName">The name of the table's entity set in the Web API.</param>
 /// <param name="MetadataId">The metadata ID.</param>
 /// <param name="PrimaryIdAttribute">The logical name of the primary key column.</param>
@@ -78,11 +79,11 @@ public sealed record TableMetadata(
     string LogicalName,
     string SchemaName,
     string? DisplayName,
-    IReadOnlyDictionary<int, string> DisplayNames,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<int, string>? DisplayNames,
     string? PluralName,
-    IReadOnlyDictionary<int, string> PluralNames,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<int, string>? PluralNames,
     string? Description,
-    IReadOnlyDictionary<int, string> Descriptions,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<int, string>? Descriptions,
     string EntitySetName,
     Guid MetadataId,
     string PrimaryIdAttribute,
@@ -96,9 +97,9 @@ public sealed record TableMetadata(
 /// <param name="SchemaName">The schema name.</param>
 /// <param name="Type">The column type as Dataverse names it, such as <c>String</c>, <c>Lookup</c> or <c>MultiSelectPicklist</c>.</param>
 /// <param name="DisplayName">The display name in the user's language, if any.</param>
-/// <param name="DisplayNames">The display name in every language that has one, by language code.</param>
+/// <param name="DisplayNames">The display name in every language that has one, by language code; <see langword="null"/> unless all languages were read.</param>
 /// <param name="Description">The description in the user's language, if any.</param>
-/// <param name="Descriptions">The description in every language that has one, by language code.</param>
+/// <param name="Descriptions">The description in every language that has one, by language code; <see langword="null"/> unless all languages were read.</param>
 /// <param name="RequiredLevel">The required level as Dataverse names it, such as <c>None</c> or <c>ApplicationRequired</c>.</param>
 /// <param name="IsCustom">Whether the column is a custom column.</param>
 /// <param name="IsValidForCreate">Whether a value can be set when a record is created.</param>
@@ -112,9 +113,9 @@ public sealed record ColumnMetadata(
     string SchemaName,
     string? Type,
     string? DisplayName,
-    IReadOnlyDictionary<int, string> DisplayNames,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<int, string>? DisplayNames,
     string? Description,
-    IReadOnlyDictionary<int, string> Descriptions,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<int, string>? Descriptions,
     string? RequiredLevel,
     bool IsCustom,
     bool IsValidForCreate,

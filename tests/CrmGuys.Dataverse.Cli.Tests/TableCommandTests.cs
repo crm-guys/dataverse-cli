@@ -237,8 +237,13 @@ public sealed class TableCommandTests : IDisposable
         var column = Assert.Single(table.GetProperty("columns").EnumerateArray());
         Assert.Equal("String", column.GetProperty("type").GetString());
         Assert.Contains("cts_projectname  String", text, StringComparison.Ordinal);
-        Assert.Equal(JsonValueKind.Object, table.GetProperty("displayNames").ValueKind);
-        Assert.Equal(JsonValueKind.Object, column.GetProperty("descriptions").ValueKind);
+        Assert.False(table.TryGetProperty("displayNames", out _));
+        Assert.False(table.TryGetProperty("pluralNames", out _));
+        Assert.False(table.TryGetProperty("descriptions", out _));
+        Assert.False(column.TryGetProperty("displayNames", out _));
+        Assert.False(column.TryGetProperty("descriptions", out _));
+        Assert.Equal(JsonValueKind.Null, column.GetProperty("description").ValueKind);
+        Assert.False(column.GetProperty("isRenameable").GetBoolean());
     }
 
     [Fact]
@@ -247,7 +252,7 @@ public sealed class TableCommandTests : IDisposable
         await CreateProfileWithSolutionAsync(_dv);
         _dv.Http.Respond(HttpStatusCode.OK, Page(Table("account", custom: false))).Respond(HttpStatusCode.OK, AccountCreatedOn);
 
-        var json = (await _dv.RunOkAsync("table", "metadata", "account", "--column", "createdon", "--json")).Json();
+        var json = (await _dv.RunOkAsync("table", "metadata", "account", "--column", "createdon", "--all-languages", "--json")).Json();
 
         var table = json.GetProperty("table");
         Assert.Equal("Firma", table.GetProperty("displayName").GetString());
@@ -268,12 +273,26 @@ public sealed class TableCommandTests : IDisposable
     }
 
     [Fact]
-    public async Task Metadata_with_a_column_writes_its_labels_description_and_flags()
+    public async Task Metadata_with_a_column_writes_its_label_description_and_flags_in_the_users_language()
     {
         await CreateProfileWithSolutionAsync(_dv);
         _dv.Http.Respond(HttpStatusCode.OK, Page(Table("account", custom: false))).Respond(HttpStatusCode.OK, AccountCreatedOn);
 
         var text = (await _dv.RunOkAsync("table", "metadata", "account", "--column", "createdon")).Output;
+
+        Assert.Contains("Display name: Erstellt am" + Environment.NewLine, text, StringComparison.Ordinal);
+        Assert.Contains("Description:  Datum der Erstellung." + Environment.NewLine, text, StringComparison.Ordinal);
+        Assert.Contains("Renameable:   no", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("Created On", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Metadata_with_a_column_and_all_languages_writes_every_label_and_description()
+    {
+        await CreateProfileWithSolutionAsync(_dv);
+        _dv.Http.Respond(HttpStatusCode.OK, Page(Table("account", custom: false))).Respond(HttpStatusCode.OK, AccountCreatedOn);
+
+        var text = (await _dv.RunOkAsync("table", "metadata", "account", "--column", "createdon", "--all-languages")).Output;
 
         Assert.Contains("Column:       createdon", text, StringComparison.Ordinal);
         Assert.Contains("Display name: 1031  Erstellt am" + Environment.NewLine + "              1033  Created On", text, StringComparison.Ordinal);

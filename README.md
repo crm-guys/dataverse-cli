@@ -255,13 +255,14 @@ A create command whose table, column or choice exists already leaves it unchange
 dv table create --schema-name cts_project --display-name "Project" --plural-name "Projects" `
   --primary-column-display-name "Name"    # also --description, --ownership user|organization, --has-notes, --has-activities
 dv table metadata cts_project             # the table and its columns
-dv table metadata account --column createdon --column name   # these columns with labels in every language and flags
+dv table metadata account --column createdon --column name   # these columns with their description and flags
+dv table metadata account --column createdon --all-languages # labels and descriptions in every language
 dv table delete cts_project --yes         # deletes the table and all its records
 ```
 
 `dv table create` names the primary name column `<schema-name>name` unless `--primary-column-schema-name` is given; its maximum length is 100 unless `--primary-column-max-length` is given. `dv table delete` deletes custom tables only. Without `--yes` it asks on a terminal and fails everywhere else; a table that does not exist is not an error.
 
-`dv table metadata` writes labels in your language: `displayName`, `pluralName` and `description`. With `--json`, each also comes in every language that has a text, by LCID: `displayNames`, `pluralNames` and `descriptions`, such as `"displayNames": { "1031": "Erstellt am", "1033": "Created On" }`. Columns have `displayNames` and `descriptions` too, plus `isManaged`, `isCustomizable` and `isRenameable`; the display name of a column whose `isRenameable` is false cannot be changed. `--column <logical-name>`, once per column, limits the result to those columns and writes each with its labels, description and flags; a column the table does not have is an error. A label changed through the Web API shows here right away, before the table is published.
+`dv table metadata` writes labels in your language: `displayName`, `pluralName` and `description` of the table, `displayName` and `description` of each column. Columns also have `isManaged`, `isCustomizable` and `isRenameable`; the display name of a column whose `isRenameable` is false cannot be changed. `--column <logical-name>`, once per column, limits the result to those columns and writes each with its description and flags; a column the table does not have is an error. `--all-languages` adds every language that has a text, by LCID: `displayNames`, `pluralNames` and `descriptions` with `--json`, such as `"displayNames": { "1031": "Erstellt am", "1033": "Created On" }`, and every language in the text output of `--column`. Without it, these fields are left out. A label changed through the Web API shows here right away, before the table is published.
 
 `dv column add <type>` adds a column of one of these types to `--table`. Every type takes `--schema-name`, `--display-name`, `--description` and `--required none|recommended|required`:
 

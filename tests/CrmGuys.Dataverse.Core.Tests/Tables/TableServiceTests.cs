@@ -226,19 +226,21 @@ public sealed class TableServiceTests : IDisposable
                 }
                 """);
 
-        var metadata = await new TableService(_api.CreateClient()).GetMetadataAsync("cts_project", null, Ct);
+        var metadata = await new TableService(_api.CreateClient()).GetMetadataAsync("cts_project", null, allLanguages: false, Ct);
 
         Assert.Equal("Project", metadata.DisplayName);
         Assert.Null(metadata.PluralName);
-        Assert.Empty(metadata.PluralNames);
         Assert.Null(metadata.Description);
-        Assert.Empty(metadata.Descriptions);
+        Assert.Null(metadata.DisplayNames);
+        Assert.Null(metadata.PluralNames);
+        Assert.Null(metadata.Descriptions);
         Assert.Equal("UserOwned", metadata.Ownership);
         Assert.Equal(["cts_customerid", "cts_customeridname", "cts_projectname"], metadata.Columns.Select(c => c.LogicalName));
         var customer = metadata.Columns[0];
         Assert.Equal(("Customer", "Customer", "ApplicationRequired"), (customer.Type, customer.DisplayName, customer.RequiredLevel));
         Assert.Equal((true, false, true, null), (customer.IsCustom, customer.IsValidForCreate, customer.IsValidForUpdate, customer.AttributeOf));
-        Assert.Empty(customer.DisplayNames);
+        Assert.Null(customer.DisplayNames);
+        Assert.Null(customer.Descriptions);
         Assert.Equal("cts_customerid", metadata.Columns[1].AttributeOf);
         var query = Uri.UnescapeDataString(_api.Handler.Requests[1].Uri.Query);
         Assert.Contains("$expand=Attributes($select=", query, StringComparison.Ordinal);
@@ -281,7 +283,7 @@ public sealed class TableServiceTests : IDisposable
                 }
                 """);
 
-        var metadata = await new TableService(_api.CreateClient()).GetMetadataAsync("account", null, Ct);
+        var metadata = await new TableService(_api.CreateClient()).GetMetadataAsync("account", null, allLanguages: true, Ct);
 
         Assert.Equal("Firma", metadata.DisplayName);
         Assert.Equal([new(1031, "Firma"), new(1033, "Account")], metadata.DisplayNames);
@@ -308,7 +310,7 @@ public sealed class TableServiceTests : IDisposable
             .Respond(HttpStatusCode.OK, Page(TableJson()))
             .Respond(HttpStatusCode.OK, MetadataWith("cts_code", "cts_customerid"));
 
-        var metadata = await new TableService(_api.CreateClient()).GetMetadataAsync("cts_project", ["cts_customerid", "CTS_Code", "cts_code"], Ct);
+        var metadata = await new TableService(_api.CreateClient()).GetMetadataAsync("cts_project", ["cts_customerid", "CTS_Code", "cts_code"], allLanguages: false, Ct);
 
         Assert.Equal(["cts_code", "cts_customerid"], metadata.Columns.Select(c => c.LogicalName));
         var query = Uri.UnescapeDataString(_api.Handler.Requests[1].Uri.Query);
@@ -323,7 +325,7 @@ public sealed class TableServiceTests : IDisposable
             .Respond(HttpStatusCode.OK, MetadataWith("cts_code"));
 
         var ex = await Assert.ThrowsAsync<DataverseException>(
-            () => new TableService(_api.CreateClient()).GetMetadataAsync("cts_project", ["cts_code", "cts_missing"], Ct));
+            () => new TableService(_api.CreateClient()).GetMetadataAsync("cts_project", ["cts_code", "cts_missing"], allLanguages: false, Ct));
 
         Assert.Contains("Table 'cts_project' has no column 'cts_missing'", ex.Message, StringComparison.Ordinal);
     }
