@@ -125,7 +125,7 @@ Adapted from the schema prototype's skill: a Claude Code plugin, `dataverse`, se
 
 New, not ported:
 
-- `dv solution add-component` adds an existing form, view, web resource or table to an unmanaged solution without changing it. Tables go in as a shell (no subcomponents, no table metadata), and a form or view brings its table as a shell, so an export contains only what was added.
+- `dv solution add-component` adds an existing form, view, web resource, table or column to an unmanaged solution without changing it. Tables go in as a shell (no subcomponents, no table metadata), and a form, view or column brings its table as a shell, so an export contains only what was added. For a column, `AddSolutionComponent` adds the table as a shell on its own and brings a custom lookup's relationship even with `DoNotIncludeSubcomponents`; a system lookup such as `ownerid` comes without one. `dv` still adds the table first, so that the result can say whether it was added.
 - `dv publish` publishes tables, global choices and web resources in one `PublishXml` request, or everything with `--all` as a system job (`PublishAllXmlAsync`), because a synchronous `PublishAllXml` can outlast the connection. While another customization runs in the environment, it waits and tries again for about 10 minutes. Dataverse reports that case as status 429 with `SolutionConcurrencyFailure` (`0x80071151`), not with the `CustomizationLockEx` codes.
 
 ## Unpublished drafts (done)

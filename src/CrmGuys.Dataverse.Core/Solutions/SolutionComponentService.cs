@@ -8,9 +8,9 @@ using CrmGuys.Dataverse.Core.WebResources;
 namespace CrmGuys.Dataverse.Core.Solutions;
 
 /// <summary>
-/// Adds components that exist already to an unmanaged solution, without changing them. A form or
-/// view brings its table as a shell: the table without its columns, forms, views or properties,
-/// so that a solution export holds only the components that were added.
+/// Adds components that exist already to an unmanaged solution, without changing them. A form,
+/// view or column brings its table as a shell: the table without its columns, forms, views or
+/// properties, so that a solution export holds only the components that were added.
 /// </summary>
 public sealed class SolutionComponentService
 {
@@ -64,7 +64,7 @@ public sealed class SolutionComponentService
             string.Create(CultureInfo.InvariantCulture, $"systemforms?$select=formid,name,objecttypecode&$filter=formid eq {formId}"),
             cancellationToken).ConfigureAwait(false);
         var form = forms.Count > 0 ? forms[0] : throw new DataverseException($"Form '{formId}' does not exist in {_client.Connection.Environment}.");
-        var table = form.Table is null or NoTable ? null : form.Table;
+        var table = form.Table is null or NoTable ? null : await new TableService(_client).GetAsync(form.Table, cancellationToken).ConfigureAwait(false);
         return await AddComponentAsync(target, ComponentKind.Form, SolutionComponents.SystemForm, form.Id, form.Name, table, requiredComponents, cancellationToken)
             .ConfigureAwait(false);
     }
@@ -84,7 +84,36 @@ public sealed class SolutionComponentService
             string.Create(CultureInfo.InvariantCulture, $"savedqueries?$select=savedqueryid,name,returnedtypecode&$filter=savedqueryid eq {viewId}"),
             cancellationToken).ConfigureAwait(false);
         var view = views.Count > 0 ? views[0] : throw new DataverseException($"View '{viewId}' does not exist in {_client.Connection.Environment}.");
-        return await AddComponentAsync(target, ComponentKind.View, SolutionComponents.SavedQuery, view.Id, view.Name, view.Table, requiredComponents, cancellationToken)
+        var table = view.Table is null ? null : await new TableService(_client).GetAsync(view.Table, cancellationToken).ConfigureAwait(false);
+        return await AddComponentAsync(target, ComponentKind.View, SolutionComponents.SavedQuery, view.Id, view.Name, table, requiredComponents, cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Adds a column to a solution, and its table as a shell when the solution does not hold the
+    /// table yet. A custom lookup column brings its relationship, which Dataverse adds on its own.
+    /// </summary>
+    /// <param name="solution">The unique name of the unmanaged solution.</param>
+    /// <param name="table">The logical name of the table the column belongs to.</param>
+    /// <param name="column">The logical name of the column.</param>
+    /// <param name="requiredComponents">Whether the components the column requires are added too.</param>
+    /// <param name="cancellationToken">Cancels the requests.</param>
+    /// <returns>The column and whether it and its table were added.</returns>
+    /// <exception cref="InputException">The solution is managed.</exception>
+    /// <exception cref="DataverseException">The solution, table or column does not exist, or a request failed.</exception>
+    public async Task<ComponentAddition> AddColumnAsync(string solution, string table, string column, bool requiredComponents, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(column);
+        var target = await UnmanagedAsync(solution, cancellationToken).ConfigureAwait(false);
+        var owner = await new TableService(_client).GetAsync(table, cancellationToken).ConfigureAwait(false);
+        var columns = await _client.GetCollectionAsync<ColumnRecord>(
+            $"EntityDefinitions({owner.MetadataId})/Attributes?$select=LogicalName,MetadataId&$filter=LogicalName eq {ODataLiteral.String(column.ToLowerInvariant())}",
+            cancellationToken).ConfigureAwait(false);
+        var found = columns.Count > 0
+            ? columns[0]
+            : throw new DataverseException($"Table '{owner.LogicalName}' has no column '{column}' in {_client.Connection.Environment}.");
+        return await AddComponentAsync(
+            target, ComponentKind.Column, SolutionComponents.Attribute, found.MetadataId, found.LogicalName, owner, requiredComponents, cancellationToken)
             .ConfigureAwait(false);
     }
 
@@ -119,11 +148,10 @@ public sealed class SolutionComponentService
         int componentType,
         Guid id,
         string name,
-        string? tableName,
+        Table? table,
         bool requiredComponents,
         CancellationToken cancellationToken)
     {
-        var table = tableName is null ? null : await new TableService(_client).GetAsync(tableName, cancellationToken).ConfigureAwait(false);
         var component = new SolutionComponent(kind, id, name, table?.LogicalName);
         if (await SolutionComponents.ContainsAsync(_client, solution, id, componentType, table?.MetadataId, cancellationToken).ConfigureAwait(false))
         {
@@ -162,6 +190,15 @@ public sealed class SolutionComponentService
 
         [JsonPropertyName("objecttypecode")]
         public string? Table { get; set; }
+    }
+
+    private sealed class ColumnRecord
+    {
+        [JsonPropertyName("LogicalName")]
+        public string LogicalName { get; set; } = string.Empty;
+
+        [JsonPropertyName("MetadataId")]
+        public Guid MetadataId { get; set; }
     }
 
     private sealed class ViewRecord

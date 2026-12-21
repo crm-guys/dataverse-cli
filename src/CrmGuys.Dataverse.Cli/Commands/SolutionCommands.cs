@@ -202,17 +202,24 @@ internal static class SolutionCommands
         };
         var table = new Option<string?>("--table")
         {
-            Description = "The logical name of a table. It is added as a shell: without its columns, forms, views or properties.",
+            Description = "The logical name of a table. It is added as a shell: without its columns, forms, views or properties. "
+                + "With --column, the table the column belongs to.",
+            HelpName = "logical-name",
+        };
+        var column = new Option<string?>("--column")
+        {
+            Description = "The logical name of a column of the table given by --table. "
+                + "Its table comes along as a shell when the solution does not hold it yet.",
             HelpName = "logical-name",
         };
         var includeRequired = new Option<bool>("--include-required") { Description = "Also add the components that the component requires." };
         var solutionOption = SolutionOption();
         var command = new Command(
             "add-component",
-            "Add an existing form, view, web resource or table to an unmanaged solution without changing it. "
+            "Add an existing form, view, web resource, table or column to an unmanaged solution without changing it. "
                 + "A component the solution holds already is left as it is.")
         {
-            form, view, webResource, table, includeRequired, solutionOption,
+            form, view, webResource, table, column, includeRequired, solutionOption,
         };
         command.SetHandler(globals, services, async (context, cancellationToken) =>
         {
@@ -220,10 +227,16 @@ internal static class SolutionCommands
             var viewId = context.ParseResult.GetValue(view);
             var webResourceName = context.ParseResult.GetValue(webResource);
             var tableName = context.ParseResult.GetValue(table);
+            var columnName = context.ParseResult.GetValue(column);
+            if (columnName is not null && tableName is null)
+            {
+                throw new InputException("--column needs --table, the table the column belongs to.");
+            }
+
             var given = new object?[] { formId, viewId, webResourceName, tableName }.Count(value => value is not null);
             if (given != 1)
             {
-                throw new InputException("Name one component: --form, --view, --web-resource or --table.");
+                throw new InputException("Name one component: --form, --view, --web-resource, --table, or --table with --column.");
             }
 
             var (target, uniqueName) = Target(context, solutionOption);
@@ -232,6 +245,7 @@ internal static class SolutionCommands
             var addition = formId is { } formValue ? await components.AddFormAsync(uniqueName, formValue, required, cancellationToken).ConfigureAwait(false)
                 : viewId is { } viewValue ? await components.AddViewAsync(uniqueName, viewValue, required, cancellationToken).ConfigureAwait(false)
                 : webResourceName is not null ? await components.AddWebResourceAsync(uniqueName, webResourceName, required, cancellationToken).ConfigureAwait(false)
+                : columnName is not null ? await components.AddColumnAsync(uniqueName, tableName!, columnName, required, cancellationToken).ConfigureAwait(false)
                 : await components.AddTableAsync(uniqueName, tableName!, required, cancellationToken).ConfigureAwait(false);
 
             context.WriteResult(addition, output => WriteAddition(output, addition));

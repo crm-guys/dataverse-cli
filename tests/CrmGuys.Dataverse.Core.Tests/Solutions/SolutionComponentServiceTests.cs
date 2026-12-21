@@ -13,6 +13,7 @@ public sealed class SolutionComponentServiceTests : IDisposable
     private const string FormId = "66666666-6666-6666-6666-666666666666";
     private const string ViewId = "77777777-7777-7777-7777-777777777777";
     private const string WebResourceId = "88888888-8888-8888-8888-888888888888";
+    private const string ColumnId = "55555555-5555-5555-5555-555555555555";
     private const string Added = """{ "id": "99999999-9999-9999-9999-999999999999" }""";
     private const string InSolution = """{ "value": [ { "solutioncomponentid": "99999999-9999-9999-9999-999999999999" } ] }""";
 
@@ -212,6 +213,71 @@ public sealed class SolutionComponentServiceTests : IDisposable
         Assert.Equal(1, add.GetProperty("ComponentType").GetInt32());
         Assert.True(add.GetProperty("DoNotIncludeSubcomponents").GetBoolean());
         Assert.Equal(0, add.GetProperty("IncludedComponentSettingsValues").GetArrayLength());
+    }
+
+    [Fact]
+    public async Task Column_comes_with_its_table_as_a_shell()
+    {
+        _api.Handler
+            .Respond(HttpStatusCode.OK, Page(SolutionJson()))
+            .Respond(HttpStatusCode.OK, Page(Account()))
+            .Respond(HttpStatusCode.OK, Page($$"""{ "LogicalName": "createdon", "MetadataId": "{{ColumnId}}" }"""))
+            .Respond(HttpStatusCode.OK, Page())
+            .Respond(HttpStatusCode.OK, Page())
+            .Respond(HttpStatusCode.OK, Added)
+            .Respond(HttpStatusCode.OK, Added);
+
+        var addition = await Service().AddColumnAsync("contoso_core", "Account", "CreatedOn", requiredComponents: false, Ct);
+
+        Assert.Equal(new SolutionComponent(ComponentKind.Column, Guid.Parse(ColumnId), "createdon", "account"), addition.Component);
+        Assert.True(addition.AddedToSolution);
+        Assert.True(addition.TableAddedToSolution);
+        var requests = _api.Handler.Requests;
+        Assert.Equal($"/api/data/v9.2/EntityDefinitions({TableId})/Attributes", requests[2].Uri.AbsolutePath);
+        Assert.Contains("$filter=LogicalName eq 'createdon'", Uri.UnescapeDataString(requests[2].Uri.Query), StringComparison.Ordinal);
+        var columnQuery = Uri.UnescapeDataString(requests[3].Uri.Query);
+        Assert.Contains($"objectid eq {ColumnId} and componenttype eq 2", columnQuery, StringComparison.Ordinal);
+        Assert.Contains($"objectid eq {TableId} and componenttype eq 1 and rootcomponentbehavior eq 0", columnQuery, StringComparison.Ordinal);
+
+        var shell = Body(requests[5]);
+        Assert.Equal(TableId, shell.GetProperty("ComponentId").GetString());
+        Assert.Equal(1, shell.GetProperty("ComponentType").GetInt32());
+        Assert.Equal(0, shell.GetProperty("IncludedComponentSettingsValues").GetArrayLength());
+
+        var add = Body(requests[6]);
+        Assert.Equal(ColumnId, add.GetProperty("ComponentId").GetString());
+        Assert.Equal(2, add.GetProperty("ComponentType").GetInt32());
+        Assert.False(add.GetProperty("AddRequiredComponents").GetBoolean());
+    }
+
+    [Fact]
+    public async Task Column_of_a_table_with_all_its_parts_changes_nothing()
+    {
+        _api.Handler
+            .Respond(HttpStatusCode.OK, Page(SolutionJson()))
+            .Respond(HttpStatusCode.OK, Page(Account()))
+            .Respond(HttpStatusCode.OK, Page($$"""{ "LogicalName": "createdon", "MetadataId": "{{ColumnId}}" }"""))
+            .Respond(HttpStatusCode.OK, InSolution);
+
+        var addition = await Service().AddColumnAsync("contoso_core", "account", "createdon", requiredComponents: false, Ct);
+
+        Assert.False(addition.AddedToSolution);
+        Assert.False(addition.TableAddedToSolution);
+        Assert.All(_api.Handler.Requests, r => Assert.Equal(HttpMethod.Get, r.Method));
+    }
+
+    [Fact]
+    public async Task Unknown_column_fails()
+    {
+        _api.Handler
+            .Respond(HttpStatusCode.OK, Page(SolutionJson()))
+            .Respond(HttpStatusCode.OK, Page(Account()))
+            .Respond(HttpStatusCode.OK, Page());
+
+        var error = await Assert.ThrowsAsync<DataverseException>(() => Service().AddColumnAsync("contoso_core", "account", "cts_missing", requiredComponents: false, Ct));
+
+        Assert.Contains("Table 'account' has no column 'cts_missing'", error.Message, StringComparison.Ordinal);
+        Assert.All(_api.Handler.Requests, r => Assert.Equal(HttpMethod.Get, r.Method));
     }
 
     [Fact]

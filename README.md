@@ -215,9 +215,10 @@ dv solution add-component --form <form-id>              # its table comes along 
 dv solution add-component --view <view-id>              # a system view; its table comes along as a shell
 dv solution add-component --web-resource cts_/main.js
 dv solution add-component --table account               # the table as a shell
+dv solution add-component --table account --column createdon   # the column; its table comes along as a shell
 ```
 
-`dv solution add-component` adds a component that exists already to an unmanaged solution without changing it; a managed solution is refused. It takes one of `--form`, `--view`, `--web-resource` or `--table`, and works on the profile's solution unless `--solution` names another. A table goes in as a shell, without its columns, forms, views or properties, so that an export of the solution contains only what was added. A form or view brings its table as a shell when the solution does not hold the table yet. `--include-required` also adds the components Dataverse lists as required, such as the web resources a form uses.
+`dv solution add-component` adds a component that exists already to an unmanaged solution without changing it; a managed solution is refused. It takes one of `--form`, `--view`, `--web-resource` or `--table`, or `--table` with `--column` for a column of that table, and works on the profile's solution unless `--solution` names another. A table goes in as a shell, without its columns, forms, views or properties, so that an export of the solution contains only what was added. A form, view or column brings its table as a shell when the solution does not hold the table yet. A custom lookup column brings its relationship, which Dataverse adds on its own; a system lookup such as `ownerid` comes alone. `--include-required` also adds the components Dataverse lists as required, such as the web resources a form uses.
 
 A component the solution holds already, on its own or through its table with all its parts, is left as it is. The result says what happened (`addedToSolution`, `tableAddedToSolution`). Find the ID of a form with `dv record query --table systemform --select formid,name --filter "objecttypecode eq 'account'"`, and of a view with `--table savedquery`.
 
