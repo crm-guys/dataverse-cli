@@ -14,6 +14,8 @@ public sealed class ColumnServiceTests : IDisposable
 {
     private const string TableId = "33333333-3333-3333-3333-333333333333";
     private const string ColumnId = "66666666-6666-6666-6666-666666666666";
+    private const string AccountId = "77777777-7777-7777-7777-777777777777";
+    private const string ContactId = "88888888-8888-8888-8888-888888888888";
 
     private static readonly LabelText Name = LabelText.Parse("Field|1031=Feld");
 
@@ -28,6 +30,33 @@ public sealed class ColumnServiceTests : IDisposable
     private static string AttributeJson(string type) =>
         $$"""{ "LogicalName": "cts_field", "SchemaName": "cts_field", "MetadataId": "{{ColumnId}}", "AttributeTypeName": { "Value": "{{type}}" } }""";
 
+    private static JsonElement Body(RecordedRequest request) => JsonDocument.Parse(request.Body!).RootElement;
+
+    private static void AssertShell(RecordedRequest request, string tableId)
+    {
+        Assert.EndsWith("/AddSolutionComponent", request.Uri.AbsolutePath, StringComparison.Ordinal);
+        var body = Body(request);
+        Assert.Equal(tableId, body.GetProperty("ComponentId").GetString());
+        Assert.Equal(1, body.GetProperty("ComponentType").GetInt32());
+        Assert.Equal("contoso_core", body.GetProperty("SolutionUniqueName").GetString());
+        Assert.False(body.GetProperty("AddRequiredComponents").GetBoolean());
+        Assert.True(body.GetProperty("DoNotIncludeSubcomponents").GetBoolean());
+        Assert.Equal(0, body.GetProperty("IncludedComponentSettingsValues").GetArrayLength());
+    }
+
+    // Answers whether the solution holds a table and, when it does not, the request that adds it as a shell.
+    private void RespondTable(bool inSolution)
+    {
+        if (inSolution)
+        {
+            _api.Handler.Respond(HttpStatusCode.OK, Page("""{ "solutioncomponentid": "44444444-4444-4444-4444-444444444444" }"""));
+        }
+        else
+        {
+            _api.Handler.Respond(HttpStatusCode.OK, Page()).Respond(HttpStatusCode.OK, "{}");
+        }
+    }
+
     private void RespondCreated(string collection) =>
         _api.Handler.Respond(
             HttpStatusCode.NoContent,
@@ -36,10 +65,13 @@ public sealed class ColumnServiceTests : IDisposable
     private async Task<(SchemaChange<Column> Change, JsonElement Body)> AddAttributeAsync(NewColumn column)
     {
         _api.Handler.Respond(HttpStatusCode.OK, Page(TableServiceTests.TableJson())).Respond(HttpStatusCode.OK, Page());
+        RespondTable(inSolution: true);
         RespondCreated("Attributes");
 
         var change = await new ColumnService(_api.CreateClient()).AddAsync("cts_project", column, SchemaFixtures.Context(), Ct);
 
+        Assert.Empty(change.TablesAddedToSolution);
+        Assert.Single(_api.Handler.Requests, r => r.Method == HttpMethod.Post);
         var post = _api.Handler.Requests[^1];
         Assert.Equal(HttpMethod.Post, post.Method);
         Assert.EndsWith($"EntityDefinitions({TableId})/Attributes", post.Uri.AbsolutePath, StringComparison.Ordinal);
@@ -154,12 +186,13 @@ public sealed class ColumnServiceTests : IDisposable
             .Respond(HttpStatusCode.OK, Page(TableServiceTests.TableJson()))
             .Respond(HttpStatusCode.OK, Page())
             .Respond(HttpStatusCode.OK, ChoiceServiceTests.ChoiceJson());
+        RespondTable(inSolution: true);
         RespondCreated("Attributes");
 
         await new ColumnService(_api.CreateClient()).AddAsync(
             "cts_project", new NewMultiChoiceColumn("cts_field", Name) { GlobalChoice = "cts_priority" }, SchemaFixtures.Context(), Ct);
 
-        var body = JsonDocument.Parse(_api.Handler.Requests[3].Body!).RootElement;
+        var body = Body(_api.Handler.Requests[^1]);
         Assert.Equal("Microsoft.Dynamics.CRM.MultiSelectPicklistAttributeMetadata", body.GetProperty("@odata.type").GetString());
         Assert.Equal("/GlobalOptionSetDefinitions(55555555-5555-5555-5555-555555555555)", body.GetProperty("GlobalOptionSet@odata.bind").GetString());
         Assert.False(body.TryGetProperty("OptionSet", out _));
@@ -181,8 +214,10 @@ public sealed class ColumnServiceTests : IDisposable
         _api.Handler
             .Respond(HttpStatusCode.OK, Page(TableServiceTests.TableJson()))
             .Respond(HttpStatusCode.OK, Page())
-            .Respond(HttpStatusCode.OK, Page(TableServiceTests.TableJson("activitypointer", custom: false, id: "77777777-7777-7777-7777-777777777777")
+            .Respond(HttpStatusCode.OK, Page(TableServiceTests.TableJson("activitypointer", custom: false, id: AccountId)
                 .Replace("activitypointerid", "activityid", StringComparison.Ordinal)));
+        RespondTable(inSolution: true);
+        RespondTable(inSolution: true);
         RespondCreated("RelationshipDefinitions");
         _api.Handler.Respond(HttpStatusCode.OK, Page(AttributeJson("LookupType")));
 
@@ -190,7 +225,8 @@ public sealed class ColumnServiceTests : IDisposable
             "cts_project", new NewLookupColumn("cts_field", Name, "activitypointer"), SchemaFixtures.Context(), Ct);
 
         Assert.Equal(Guid.Parse(ColumnId), change.Component.MetadataId);
-        var post = _api.Handler.Requests[3];
+        Assert.Empty(change.TablesAddedToSolution);
+        var post = _api.Handler.Requests[5];
         Assert.EndsWith("/RelationshipDefinitions", post.Uri.AbsolutePath, StringComparison.Ordinal);
         Assert.Equal("contoso_core", post.Header("MSCRM.SolutionUniqueName"));
         var body = JsonDocument.Parse(post.Body!).RootElement;
@@ -213,14 +249,17 @@ public sealed class ColumnServiceTests : IDisposable
         _api.Handler
             .Respond(HttpStatusCode.OK, Page(TableServiceTests.TableJson()))
             .Respond(HttpStatusCode.OK, Page())
-            .Respond(HttpStatusCode.OK, Page(TableServiceTests.TableJson("account", custom: false)))
-            .Respond(HttpStatusCode.OK, Page(TableServiceTests.TableJson("contact", custom: false)))
-            .Respond(HttpStatusCode.OK, $$"""{ "RelationshipIds": [], "AttributeId": "{{ColumnId}}" }""");
+            .Respond(HttpStatusCode.OK, Page(TableServiceTests.TableJson("account", custom: false, id: AccountId)))
+            .Respond(HttpStatusCode.OK, Page(TableServiceTests.TableJson("contact", custom: false, id: ContactId)));
+        RespondTable(inSolution: true);
+        RespondTable(inSolution: true);
+        RespondTable(inSolution: true);
+        _api.Handler.Respond(HttpStatusCode.OK, $$"""{ "RelationshipIds": [], "AttributeId": "{{ColumnId}}" }""");
 
         var change = await new ColumnService(_api.CreateClient()).AddAsync("cts_project", new NewCustomerColumn("cts_field", Name), SchemaFixtures.Context(), Ct);
 
         Assert.Equal(Guid.Parse(ColumnId), change.Component.MetadataId);
-        var post = _api.Handler.Requests[4];
+        var post = _api.Handler.Requests[7];
         Assert.EndsWith("/CreateCustomerRelationships", post.Uri.AbsolutePath, StringComparison.Ordinal);
         var body = JsonDocument.Parse(post.Body!).RootElement;
         Assert.Equal("contoso_core", body.GetProperty("SolutionUniqueName").GetString());
@@ -237,18 +276,122 @@ public sealed class ColumnServiceTests : IDisposable
         _api.Handler
             .Respond(HttpStatusCode.OK, Page(TableServiceTests.TableJson()))
             .Respond(HttpStatusCode.OK, Page())
-            .Respond(HttpStatusCode.OK, Page(TableServiceTests.TableJson("account", custom: false)))
-            .Respond(HttpStatusCode.OK, Page(TableServiceTests.TableJson("cts_site")))
-            .Respond(HttpStatusCode.OK, $$"""{ "RelationshipIds": [], "AttributeId": "{{ColumnId}}" }""");
+            .Respond(HttpStatusCode.OK, Page(TableServiceTests.TableJson("account", custom: false, id: AccountId)))
+            .Respond(HttpStatusCode.OK, Page(TableServiceTests.TableJson("cts_site", id: ContactId)));
+        RespondTable(inSolution: true);
+        RespondTable(inSolution: true);
+        RespondTable(inSolution: true);
+        _api.Handler.Respond(HttpStatusCode.OK, $$"""{ "RelationshipIds": [], "AttributeId": "{{ColumnId}}" }""");
 
         await new ColumnService(_api.CreateClient()).AddAsync(
             "cts_project", new NewPolymorphicColumn("cts_field", Name, ["account", "cts_site"]), SchemaFixtures.Context(), Ct);
 
-        var post = _api.Handler.Requests[4];
+        var post = _api.Handler.Requests[7];
         Assert.EndsWith("/CreatePolymorphicLookupAttribute", post.Uri.AbsolutePath, StringComparison.Ordinal);
         var relationships = JsonDocument.Parse(post.Body!).RootElement.GetProperty("OneToManyRelationships").EnumerateArray().ToList();
         Assert.Equal(["account", "cts_site"], relationships.Select(r => r.GetProperty("ReferencedEntity").GetString()));
         Assert.Equal("cts_siteid", relationships[1].GetProperty("ReferencedAttribute").GetString());
+    }
+
+    [Fact]
+    public async Task A_table_that_is_not_in_the_solution_goes_in_as_a_shell_before_the_column_is_created()
+    {
+        _api.Handler.Respond(HttpStatusCode.OK, Page(TableServiceTests.TableJson())).Respond(HttpStatusCode.OK, Page());
+        RespondTable(inSolution: false);
+        RespondCreated("Attributes");
+
+        var change = await new ColumnService(_api.CreateClient()).AddAsync("cts_project", new NewTextColumn("cts_field", Name), SchemaFixtures.Context(), Ct);
+
+        Assert.True(change.Created);
+        Assert.Equal(["cts_project"], change.TablesAddedToSolution);
+        var requests = _api.Handler.Requests;
+        var query = Uri.UnescapeDataString(requests[2].Uri.Query);
+        Assert.Contains(
+            $"_solutionid_value eq {SchemaFixtures.SolutionId} and objectid eq {TableId} and componenttype eq 1",
+            query,
+            StringComparison.Ordinal);
+        Assert.DoesNotContain("rootcomponentbehavior", query, StringComparison.Ordinal);
+        AssertShell(requests[3], TableId);
+        Assert.EndsWith($"EntityDefinitions({TableId})/Attributes", requests[4].Uri.AbsolutePath, StringComparison.Ordinal);
+        Assert.Equal("contoso_core", requests[4].Header("MSCRM.SolutionUniqueName"));
+    }
+
+    [Fact]
+    public async Task A_lookup_brings_its_table_and_the_target_as_shells_before_the_relationship_is_created()
+    {
+        _api.Handler
+            .Respond(HttpStatusCode.OK, Page(TableServiceTests.TableJson()))
+            .Respond(HttpStatusCode.OK, Page())
+            .Respond(HttpStatusCode.OK, Page(TableServiceTests.TableJson("account", custom: false, id: AccountId)));
+        RespondTable(inSolution: false);
+        RespondTable(inSolution: false);
+        RespondCreated("RelationshipDefinitions");
+        _api.Handler.Respond(HttpStatusCode.OK, Page(AttributeJson("LookupType")));
+
+        var change = await new ColumnService(_api.CreateClient()).AddAsync(
+            "cts_project", new NewLookupColumn("cts_field", Name, "account"), SchemaFixtures.Context(), Ct);
+
+        Assert.Equal(["cts_project", "account"], change.TablesAddedToSolution);
+        var requests = _api.Handler.Requests;
+        Assert.Contains($"objectid eq {AccountId} and componenttype eq 1", Uri.UnescapeDataString(requests[5].Uri.Query), StringComparison.Ordinal);
+        AssertShell(requests[4], TableId);
+        AssertShell(requests[6], AccountId);
+        Assert.EndsWith("/RelationshipDefinitions", requests[7].Uri.AbsolutePath, StringComparison.Ordinal);
+        Assert.Equal("contoso_core", requests[7].Header("MSCRM.SolutionUniqueName"));
+    }
+
+    [Fact]
+    public async Task Tables_in_the_solution_already_are_left_as_they_are()
+    {
+        _api.Handler
+            .Respond(HttpStatusCode.OK, Page(TableServiceTests.TableJson()))
+            .Respond(HttpStatusCode.OK, Page())
+            .Respond(HttpStatusCode.OK, Page(TableServiceTests.TableJson("account", custom: false, id: AccountId)))
+            .Respond(HttpStatusCode.OK, Page(TableServiceTests.TableJson("contact", custom: false, id: ContactId)));
+        RespondTable(inSolution: true);
+        RespondTable(inSolution: true);
+        RespondTable(inSolution: false);
+        _api.Handler.Respond(HttpStatusCode.OK, $$"""{ "RelationshipIds": [], "AttributeId": "{{ColumnId}}" }""");
+
+        var change = await new ColumnService(_api.CreateClient()).AddAsync("cts_project", new NewCustomerColumn("cts_field", Name), SchemaFixtures.Context(), Ct);
+
+        Assert.Equal(["contact"], change.TablesAddedToSolution);
+        var requests = _api.Handler.Requests;
+        Assert.Equal(2, requests.Count(r => r.Method == HttpMethod.Post));
+        AssertShell(requests[7], ContactId);
+        Assert.EndsWith("/CreateCustomerRelationships", requests[8].Uri.AbsolutePath, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_lookup_to_its_own_table_adds_the_table_once()
+    {
+        _api.Handler
+            .Respond(HttpStatusCode.OK, Page(TableServiceTests.TableJson()))
+            .Respond(HttpStatusCode.OK, Page())
+            .Respond(HttpStatusCode.OK, Page(TableServiceTests.TableJson()));
+        RespondTable(inSolution: false);
+        RespondCreated("RelationshipDefinitions");
+        _api.Handler.Respond(HttpStatusCode.OK, Page(AttributeJson("LookupType")));
+
+        var change = await new ColumnService(_api.CreateClient()).AddAsync(
+            "cts_project", new NewLookupColumn("cts_field", Name, "cts_project"), SchemaFixtures.Context(), Ct);
+
+        Assert.Equal(["cts_project"], change.TablesAddedToSolution);
+        Assert.Single(_api.Handler.Requests, r => r.Uri.AbsolutePath.EndsWith("/AddSolutionComponent", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task A_missing_target_table_fails_before_any_table_is_added()
+    {
+        _api.Handler
+            .Respond(HttpStatusCode.OK, Page(TableServiceTests.TableJson()))
+            .Respond(HttpStatusCode.OK, Page())
+            .Respond(HttpStatusCode.OK, Page());
+
+        await Assert.ThrowsAsync<DataverseException>(() => new ColumnService(_api.CreateClient()).AddAsync(
+            "cts_project", new NewLookupColumn("cts_field", Name, "cts_missing"), SchemaFixtures.Context(), Ct));
+        Assert.Equal(3, _api.Handler.Requests.Count);
+        Assert.All(_api.Handler.Requests, r => Assert.Equal(HttpMethod.Get, r.Method));
     }
 
     [Fact]

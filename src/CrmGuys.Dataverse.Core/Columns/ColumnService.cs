@@ -24,15 +24,16 @@ public sealed class ColumnService
     }
 
     /// <summary>
-    /// Adds a column to a table in the context's solution. When the table has a column with the
-    /// schema name already, it is left unchanged and only added to the solution, with its
-    /// relationships, if it is not in it.
+    /// Adds a column to a table in the context's solution. Before it creates the column, it adds the
+    /// table, and the tables a lookup refers to, to the solution as a shell when the solution does
+    /// not hold them yet. When the table has a column with the schema name already, it is left
+    /// unchanged and only added to the solution, with its relationships, if it is not in it.
     /// </summary>
     /// <param name="table">The logical name of the table.</param>
     /// <param name="column">The values of the column.</param>
     /// <param name="context">The solution, prefix and languages to use.</param>
     /// <param name="cancellationToken">Cancels the requests.</param>
-    /// <returns>The column and whether it was created.</returns>
+    /// <returns>The column, whether it was created and which tables were added as a shell.</returns>
     /// <exception cref="InputException">A value breaks the rules; nothing was sent.</exception>
     /// <exception cref="SchemaConflictException">The table has a column with the schema name, but of another kind.</exception>
     /// <exception cref="DataverseException">The table or a referenced table or global choice does not exist, or a request failed.</exception>
@@ -57,16 +58,19 @@ public sealed class ColumnService
             return Change(owner, existing.LogicalName, existing.SchemaName, column, existing.MetadataId, created: false, added, context);
         }
 
+        var targets = await TargetTablesAsync(column, cancellationToken).ConfigureAwait(false);
+        var globalChoiceId = await GlobalChoiceIdAsync(column, cancellationToken).ConfigureAwait(false);
+        var shells = await AddShellsAsync([owner, .. targets], context, cancellationToken).ConfigureAwait(false);
         var id = column switch
         {
-            NewLookupColumn lookup => await CreateLookupAsync(owner, lookup, context, cancellationToken).ConfigureAwait(false),
-            NewCustomerColumn => await CreateMultiTableLookupAsync(owner, column, CustomerTargets, "CreateCustomerRelationships", context, cancellationToken)
+            NewLookupColumn lookup => await CreateLookupAsync(owner, lookup, targets[0], context, cancellationToken).ConfigureAwait(false),
+            NewCustomerColumn => await CreateMultiTableLookupAsync(owner, column, targets, "CreateCustomerRelationships", context, cancellationToken)
                 .ConfigureAwait(false),
-            NewPolymorphicColumn polymorphic => await CreateMultiTableLookupAsync(
-                owner, column, polymorphic.TargetTables, "CreatePolymorphicLookupAttribute", context, cancellationToken).ConfigureAwait(false),
-            _ => await CreateAttributeAsync(owner, column, context, cancellationToken).ConfigureAwait(false),
+            NewPolymorphicColumn => await CreateMultiTableLookupAsync(owner, column, targets, "CreatePolymorphicLookupAttribute", context, cancellationToken)
+                .ConfigureAwait(false),
+            _ => await CreateAttributeAsync(owner, column, globalChoiceId, context, cancellationToken).ConfigureAwait(false),
         };
-        return Change(owner, column.SchemaName, column.SchemaName, column, id, created: true, added: false, context);
+        return Change(owner, column.SchemaName, column.SchemaName, column, id, created: true, added: false, context) with { TablesAddedToSolution = shells };
     }
 
     private static SchemaChange<Column> Change(
@@ -80,7 +84,25 @@ public sealed class ColumnService
         SchemaContext context) =>
         new(new Column(owner.LogicalName, logicalName, schemaName, column.Kind, id), created, added, context.Solution.UniqueName);
 
-    private async Task<Guid> CreateAttributeAsync(Table owner, NewColumn column, SchemaContext context, CancellationToken cancellationToken)
+    private async Task<List<Table>> TargetTablesAsync(NewColumn column, CancellationToken cancellationToken)
+    {
+        IEnumerable<string> names = column switch
+        {
+            NewLookupColumn lookup => [lookup.TargetTable],
+            NewCustomerColumn => CustomerTargets,
+            NewPolymorphicColumn polymorphic => polymorphic.TargetTables.Distinct(StringComparer.OrdinalIgnoreCase),
+            _ => [],
+        };
+        var targets = new List<Table>();
+        foreach (var name in names)
+        {
+            targets.Add(await _tables.GetAsync(name, cancellationToken).ConfigureAwait(false));
+        }
+
+        return targets;
+    }
+
+    private async Task<Guid?> GlobalChoiceIdAsync(NewColumn column, CancellationToken cancellationToken)
     {
         var globalChoice = column switch
         {
@@ -88,17 +110,40 @@ public sealed class ColumnService
             NewMultiChoiceColumn { GlobalChoice: { } name } => name,
             _ => null,
         };
-        Guid? globalChoiceId = globalChoice is null
+        return globalChoice is null
             ? null
             : (await new ChoiceService(_client).GetAsync(globalChoice, cancellationToken).ConfigureAwait(false)).MetadataId;
+    }
+
+    // Creating a column in a solution adds a missing table with its properties, so an import would
+    // overwrite them. A table that is in the solution as a shell first stays a shell.
+    private async Task<IReadOnlyList<string>> AddShellsAsync(IEnumerable<Table> tables, SchemaContext context, CancellationToken cancellationToken)
+    {
+        var added = new List<string>();
+        foreach (var table in tables.DistinctBy(t => t.MetadataId))
+        {
+            if (await SolutionComponents.ContainsAsync(_client, context.Solution, table.MetadataId, SolutionComponents.Entity, null, cancellationToken).ConfigureAwait(false))
+            {
+                continue;
+            }
+
+            var shell = new ComponentAdd(RequiredComponents: false, Subcomponents: false, Metadata: false);
+            await SolutionComponents.AddAsync(_client, context.Solution, table.MetadataId, SolutionComponents.Entity, shell, cancellationToken).ConfigureAwait(false);
+            added.Add(table.LogicalName);
+        }
+
+        return added;
+    }
+
+    private async Task<Guid> CreateAttributeAsync(Table owner, NewColumn column, Guid? globalChoiceId, SchemaContext context, CancellationToken cancellationToken)
+    {
         var payload = ColumnPayloads.Attribute(column, context, globalChoiceId);
         return await _client.CreateForIdAsync($"EntityDefinitions({owner.MetadataId})/Attributes", payload, context.SolutionHeader(), longRunning: true, cancellationToken)
             .ConfigureAwait(false);
     }
 
-    private async Task<Guid> CreateLookupAsync(Table owner, NewLookupColumn column, SchemaContext context, CancellationToken cancellationToken)
+    private async Task<Guid> CreateLookupAsync(Table owner, NewLookupColumn column, Table target, SchemaContext context, CancellationToken cancellationToken)
     {
-        var target = await _tables.GetAsync(column.TargetTable, cancellationToken).ConfigureAwait(false);
         var payload = ColumnPayloads.LookupRelationship(column with { TargetTable = target.LogicalName }, owner.LogicalName, target.PrimaryIdAttribute, context);
         await _client.CreateForIdAsync("RelationshipDefinitions", payload, context.SolutionHeader(), longRunning: true, cancellationToken).ConfigureAwait(false);
         var created = await FindAttributeAsync(owner, column.SchemaName, cancellationToken).ConfigureAwait(false)
@@ -109,19 +154,12 @@ public sealed class ColumnService
     private async Task<Guid> CreateMultiTableLookupAsync(
         Table owner,
         NewColumn column,
-        IReadOnlyList<string> targetTables,
+        IReadOnlyList<Table> targets,
         string action,
         SchemaContext context,
         CancellationToken cancellationToken)
     {
-        var targets = new List<(string Table, string PrimaryId)>();
-        foreach (var name in targetTables.Distinct(StringComparer.OrdinalIgnoreCase))
-        {
-            var target = await _tables.GetAsync(name, cancellationToken).ConfigureAwait(false);
-            targets.Add((target.LogicalName, target.PrimaryIdAttribute));
-        }
-
-        var parameters = ColumnPayloads.MultiTableLookup(column, owner.LogicalName, targets, context);
+        var parameters = ColumnPayloads.MultiTableLookup(column, owner.LogicalName, [.. targets.Select(t => (t.LogicalName, t.PrimaryIdAttribute))], context);
         var result = await _client.InvokeAsync<LookupActionResult>(action, parameters, longRunning: true, cancellationToken).ConfigureAwait(false);
         return result.AttributeId;
     }

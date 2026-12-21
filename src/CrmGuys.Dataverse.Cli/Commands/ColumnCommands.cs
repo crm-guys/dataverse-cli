@@ -208,10 +208,18 @@ internal static class ColumnCommands
                 .AddAsync(context.ParseResult.GetRequiredValue(common.Table), column, schema, cancellationToken).ConfigureAwait(false);
 
             context.WriteResult(
-                new { column = change.Component, change.Created, change.AddedToSolution, change.Solution },
-                output => output.WriteLine(SchemaOptions.Describe(
-                    change,
-                    $"{change.Component.Kind} column '{change.Component.LogicalName}' on table '{change.Component.Table}'")));
+                new { column = change.Component, change.Created, change.AddedToSolution, change.TablesAddedToSolution, change.Solution },
+                output =>
+                {
+                    foreach (var shell in change.TablesAddedToSolution)
+                    {
+                        output.WriteLine($"Added table '{shell}' to solution '{change.Solution}' as a shell, without its columns, forms, views or properties.");
+                    }
+
+                    output.WriteLine(SchemaOptions.Describe(
+                        change,
+                        $"{change.Component.Kind} column '{change.Component.LogicalName}' on table '{change.Component.Table}'"));
+                });
         });
         return command;
     }

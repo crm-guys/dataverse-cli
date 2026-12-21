@@ -7,6 +7,9 @@ namespace CrmGuys.Dataverse.Cli.Tests;
 public sealed class ColumnCommandTests : IDisposable
 {
     private const string ColumnId = "66666666-6666-6666-6666-666666666666";
+    private const string AccountId = "77777777-7777-7777-7777-777777777777";
+    private const string ContactId = "88888888-8888-8888-8888-888888888888";
+    private static readonly string InSolution = Page("""{ "solutioncomponentid": "44444444-4444-4444-4444-444444444444" }""");
 
     private readonly DvHarness _dv = new();
 
@@ -21,7 +24,20 @@ public sealed class ColumnCommandTests : IDisposable
         _dv.Http.RespondSchemaContext()
             .Respond(HttpStatusCode.OK, Page(Table()))
             .Respond(HttpStatusCode.OK, Page())
+            .Respond(HttpStatusCode.OK, InSolution)
             .RespondCreated("Attributes", ColumnId);
+
+    private void RespondLookupWithShells() =>
+        _dv.Http.RespondSchemaContext()
+            .Respond(HttpStatusCode.OK, Page(Table()))
+            .Respond(HttpStatusCode.OK, Page())
+            .Respond(HttpStatusCode.OK, Page(Table("account", custom: false, id: AccountId)))
+            .Respond(HttpStatusCode.OK, Page())
+            .Respond(HttpStatusCode.OK, "{}")
+            .Respond(HttpStatusCode.OK, Page())
+            .Respond(HttpStatusCode.OK, "{}")
+            .RespondCreated("RelationshipDefinitions", ColumnId)
+            .Respond(HttpStatusCode.OK, Page($$"""{ "LogicalName": "cts_field", "SchemaName": "cts_field", "MetadataId": "{{ColumnId}}", "AttributeTypeName": { "Value": "LookupType" } }"""));
 
     [Fact]
     public async Task Add_text_writes_the_column_as_json()
@@ -32,6 +48,7 @@ public sealed class ColumnCommandTests : IDisposable
 
         Assert.True(json.GetProperty("created").GetBoolean());
         Assert.Equal("contoso_core", json.GetProperty("solution").GetString());
+        Assert.Equal(0, json.GetProperty("tablesAddedToSolution").GetArrayLength());
         var column = json.GetProperty("column");
         Assert.Equal("cts_project", column.GetProperty("table").GetString());
         Assert.Equal("cts_field", column.GetProperty("logicalName").GetString());
@@ -41,6 +58,35 @@ public sealed class ColumnCommandTests : IDisposable
         Assert.Equal(250, body.GetProperty("MaxLength").GetInt32());
         Assert.Equal("Recommended", body.GetProperty("RequiredLevel").GetProperty("Value").GetString());
         Assert.Equal("A field", body.GetProperty("Description").GetProperty("LocalizedLabels")[0].GetProperty("Label").GetString());
+    }
+
+    [Fact]
+    public async Task Add_lookup_lists_the_tables_it_added_as_shells()
+    {
+        RespondLookupWithShells();
+
+        var json = (await _dv.RunOkAsync([.. Add("lookup", "--target", "account"), "--json"])).Json();
+
+        Assert.Equal(["cts_project", "account"], json.GetProperty("tablesAddedToSolution").EnumerateArray().Select(t => t.GetString()));
+        var shells = _dv.Http.Requests.Where(r => r.Uri.AbsolutePath.EndsWith("/AddSolutionComponent", StringComparison.Ordinal)).ToList();
+        Assert.Equal([TableId, AccountId], shells.Select(r => JsonDocument.Parse(r.Body!).RootElement.GetProperty("ComponentId").GetString()));
+        Assert.All(shells, r => Assert.Equal(0, JsonDocument.Parse(r.Body!).RootElement.GetProperty("IncludedComponentSettingsValues").GetArrayLength()));
+    }
+
+    [Fact]
+    public async Task Add_lookup_says_which_tables_it_added_as_shells()
+    {
+        RespondLookupWithShells();
+
+        var output = (await _dv.RunOkAsync(Add("lookup", "--target", "account"))).Output;
+
+        Assert.Equal(
+            [
+                "Added table 'cts_project' to solution 'contoso_core' as a shell, without its columns, forms, views or properties.",
+                "Added table 'account' to solution 'contoso_core' as a shell, without its columns, forms, views or properties.",
+                "Created lookup column 'cts_field' on table 'cts_project' in solution 'contoso_core'.",
+            ],
+            output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
     }
 
     [Fact]
@@ -70,13 +116,17 @@ public sealed class ColumnCommandTests : IDisposable
         _dv.Http.RespondSchemaContext()
             .Respond(HttpStatusCode.OK, Page(Table()))
             .Respond(HttpStatusCode.OK, Page())
-            .Respond(HttpStatusCode.OK, Page(Table("account", custom: false)))
-            .Respond(HttpStatusCode.OK, Page(Table("contact", custom: false)))
+            .Respond(HttpStatusCode.OK, Page(Table("account", custom: false, id: AccountId)))
+            .Respond(HttpStatusCode.OK, Page(Table("contact", custom: false, id: ContactId)))
+            .Respond(HttpStatusCode.OK, InSolution)
+            .Respond(HttpStatusCode.OK, InSolution)
+            .Respond(HttpStatusCode.OK, InSolution)
             .Respond(HttpStatusCode.OK, $$"""{ "AttributeId": "{{ColumnId}}" }""");
 
         var json = (await _dv.RunOkAsync([.. Add("polymorphic", "--target", "account", "--target", "contact"), "--json"])).Json();
 
         Assert.Equal("polymorphic", json.GetProperty("column").GetProperty("kind").GetString());
+        Assert.Equal(0, json.GetProperty("tablesAddedToSolution").GetArrayLength());
         Assert.EndsWith("/CreatePolymorphicLookupAttribute", _dv.Http.Requests[^1].Uri.AbsolutePath, StringComparison.Ordinal);
     }
 
