@@ -24,16 +24,41 @@ public sealed class SolutionService
         _client = client;
     }
 
-    /// <summary>Lists the visible solutions, ordered by unique name.</summary>
-    /// <param name="includeManaged">Whether managed solutions are listed too; by default only unmanaged ones are.</param>
-    /// <param name="cancellationToken">Cancels the request.</param>
-    /// <returns>The solutions.</returns>
-    /// <exception cref="DataverseException">The request failed.</exception>
-    public async Task<IReadOnlyList<Solution>> ListAsync(bool includeManaged, CancellationToken cancellationToken)
+    /// <summary>Lists the visible solutions that match a filter, ordered by unique name.</summary>
+    /// <param name="filter">Which solutions to list.</param>
+    /// <param name="cancellationToken">Cancels the requests.</param>
+    /// <returns>The solutions; empty when none match.</returns>
+    /// <exception cref="DataverseException">The filter names a publisher that does not exist, or a request failed.</exception>
+    public async Task<IReadOnlyList<Solution>> ListAsync(SolutionFilter filter, CancellationToken cancellationToken)
     {
-        var filter = includeManaged ? "isvisible eq true" : "isvisible eq true and ismanaged eq false";
-        var records = await _client.GetCollectionAsync<SolutionRecord>($"solutions?{Query}&$filter={filter}&$orderby=uniquename", cancellationToken)
-            .ConfigureAwait(false);
+        ArgumentNullException.ThrowIfNull(filter);
+        var conditions = new List<string> { "isvisible eq true" };
+        if (!filter.IncludeManaged)
+        {
+            conditions.Add("ismanaged eq false");
+        }
+
+        if (!string.IsNullOrEmpty(filter.Name))
+        {
+            var text = ODataLiteral.SearchText(filter.Name);
+            conditions.Add($"(contains(uniquename,{text}) or contains(friendlyname,{text}))");
+        }
+
+        if (!string.IsNullOrEmpty(filter.Publisher))
+        {
+            conditions.Add($"publisherid/uniquename eq {ODataLiteral.String(filter.Publisher)}");
+        }
+
+        var path = $"solutions?{Query}&$filter={string.Join(" and ", conditions)}&$orderby=uniquename";
+        var records = await _client.GetCollectionAsync<SolutionRecord>(path, cancellationToken).ConfigureAwait(false);
+
+        // An empty result alone does not tell a mistyped publisher from one without matching solutions.
+        if (records.Count == 0 && !string.IsNullOrEmpty(filter.Publisher)
+            && await new PublisherService(_client).FindAsync(filter.Publisher, cancellationToken).ConfigureAwait(false) is null)
+        {
+            throw new DataverseException($"Publisher '{filter.Publisher}' does not exist in {_client.Connection.Environment}.");
+        }
+
         return [.. records.Select(r => r.ToSolution())];
     }
 

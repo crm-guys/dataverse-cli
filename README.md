@@ -177,11 +177,14 @@ dv publisher list
 dv publisher create --unique-name contoso --display-name "Contoso" --prefix cts
 
 dv solution list                       # unmanaged solutions; add --include-managed for all
+dv solution list --name core --publisher contoso --json
 dv solution create --unique-name contoso_core --display-name "Contoso Core" --publisher contoso
 dv solution select contoso_core        # store the solution and its publisher in the profile
 ```
 
 `dv publisher create` derives the option value prefix from the customization prefix unless you pass `--option-value-prefix`, so the same prefix always gives the same value. `dv solution create` uses the profile's publisher when `--publisher` is not given.
+
+`dv solution list --name` finds solutions whose unique name or display name contains the text, case-insensitive. The text is matched as written: `_` and `%` are no wildcards, and `*` or `?` are refused. `--publisher` takes the publisher's unique name, and an unknown one is an error. No match gives an empty list and exit code 0. For other conditions, query the table with `dv record query --table solution --filter ...`.
 
 ### Solution versions
 

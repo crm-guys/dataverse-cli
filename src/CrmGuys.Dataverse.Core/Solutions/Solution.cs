@@ -19,6 +19,22 @@ public sealed record Solution(
     string? Description,
     Publisher Publisher);
 
+/// <summary>Which visible solutions <see cref="SolutionService.ListAsync"/> returns. Set conditions combine with AND.</summary>
+public sealed record SolutionFilter
+{
+    /// <summary>Gets whether managed solutions are listed too; by default only unmanaged ones are.</summary>
+    public bool IncludeManaged { get; init; }
+
+    /// <summary>
+    /// Gets text that the unique name or the display name must contain, case-insensitive, if any.
+    /// It is matched as written: <c>_</c>, <c>%</c> and <c>[</c> are no wildcards.
+    /// </summary>
+    public string? Name { get; init; }
+
+    /// <summary>Gets the unique name of the publisher whose solutions are listed, if any.</summary>
+    public string? Publisher { get; init; }
+}
+
 /// <summary>The values of a solution to create.</summary>
 /// <param name="UniqueName">The unique name; see <see cref="SolutionService.CreateAsync"/> for the rules.</param>
 /// <param name="DisplayName">The display name.</param>

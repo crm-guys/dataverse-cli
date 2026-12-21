@@ -217,7 +217,7 @@ internal static class InitCommand
 
         if (solutionName is null && prompter.CanPrompt)
         {
-            var candidates = (await solutions.ListAsync(includeManaged: false, cancellationToken).ConfigureAwait(false))
+            var candidates = (await solutions.ListAsync(new SolutionFilter(), cancellationToken).ConfigureAwait(false))
                 .Where(s => s.Publisher.Id == publisher.Id)
                 .ToList();
             var choice = candidates.Count == 0
