@@ -20,9 +20,9 @@ internal static class SchemaResponses
                            "customizationprefix": "cts", "customizationoptionvalueprefix": 12345 } }
         """;
 
-    public static string Table(string logicalName = "cts_project", bool custom = true) =>
+    public static string Table(string logicalName = "cts_project", bool custom = true, string id = TableId) =>
         $$"""
-        { "LogicalName": "{{logicalName}}", "SchemaName": "{{logicalName}}", "EntitySetName": "{{logicalName}}s", "MetadataId": "{{TableId}}",
+        { "LogicalName": "{{logicalName}}", "SchemaName": "{{logicalName}}", "EntitySetName": "{{logicalName}}s", "MetadataId": "{{id}}",
           "PrimaryIdAttribute": "{{logicalName}}id", "PrimaryNameAttribute": "{{logicalName}}name", "IsCustomEntity": {{(custom ? "true" : "false")}} }
         """;
 

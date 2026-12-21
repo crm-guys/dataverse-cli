@@ -74,6 +74,8 @@ Show the user every command that changes something, with all values filled in, a
 3. Choices: one `--option` per option, in order. `dv` numbers the values from the publisher's option value prefix, so values are never chosen by hand. A choice shared by several columns becomes a global choice (`dv choice create`), used through `--global-choice`.
 4. Ask for the requirement level (`none` unless told otherwise), show the command, confirm, run.
 
+`dv column add` puts the column's table, and the tables a lookup, customer or polymorphic column refers to, into the solution as a shell when the solution does not hold them yet. Name the tables in `tablesAddedToSolution` when you report the column.
+
 ### Table with columns
 
 Create the table first, then the columns one at a time, checking each `--json` result before the next. Report the created components at the end.

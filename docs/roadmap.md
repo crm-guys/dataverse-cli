@@ -127,6 +127,7 @@ New, not ported:
 
 - `dv solution add-component` adds an existing form, view, web resource or table to an unmanaged solution without changing it. Tables go in as a shell (no subcomponents, no table metadata), and a form or view brings its table as a shell, so an export contains only what was added.
 - `dv publish` publishes tables, global choices and web resources in one `PublishXml` request, or everything with `--all` as a system job (`PublishAllXmlAsync`), because a synchronous `PublishAllXml` can outlast the connection. While another customization runs in the environment, it waits and tries again for about 10 minutes. Dataverse reports that case as status 429 with `SolutionConcurrencyFailure` (`0x80071151`), not with the `CustomizationLockEx` codes.
+- `dv column add` follows the same rule: before it creates a column, it adds the column's table and every table a lookup, customer or polymorphic column refers to as a shell, unless the solution holds them already. A create request with the `MSCRM.SolutionUniqueName` header adds a missing table with behavior `withoutSubcomponents`, table properties included; a table that is in the solution as a shell first stays a shell, also with `CreateCustomerRelationships`, which takes the solution as a parameter.
 
 ## Unpublished drafts (done)
 
