@@ -78,6 +78,10 @@ Show the user every command that changes something, with all values filled in, a
 
 `dv column add` puts the column's table, and the tables a lookup, customer or polymorphic column refers to, into the solution as a shell when the solution does not hold them yet. Name the tables in `tablesAddedToSolution` when you report the column.
 
+### Changing labels
+
+`dv column update --table <table> --column <column> --display-name <label> --description <label>` changes the labels of an existing column, also a system column; only the languages given change, and the base language may be left out. Read the current labels first with `dv table metadata <table> --column <column> --all-languages --json` and show the user the old and new text of each language. The column goes into the solution with its table as a shell; report `addedToSolution` and `tableAddedToSolution`. Apps show the new labels only once the table is published, so offer `dv publish --table <table>` afterwards, as described under Publishing. Error kind `notApplied` means Dataverse kept the old text, as it does for logical columns such as `owningteam`: report it and do not retry.
+
 ### Table with columns
 
 Create the table first, then the columns one at a time, checking each `--json` result before the next. Report the created components at the end.

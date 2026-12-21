@@ -161,6 +161,15 @@ New, not ported:
 - A column label changed with a metadata `PUT` and `MSCRM.MergeLabels: true` shows in `EntityDefinitions` before publishing. `RetrieveEntity` returned the same texts with `RetrieveAsIfPublished` false and true.
 - Not done: every raw property of `EntityDefinitions` (`--properties all`), for comparing environments. That passes the Web API's answer through and fits a generic read-only command such as `dv api get <path>` better, which is still open.
 
+## Column labels (done)
+
+New, not ported:
+
+- `dv column update` changes the display name or description of an existing column in the languages given, with a `PUT` of the whole column definition and `MSCRM.MergeLabels: true`, then adds the column to the solution with `AddSolutionComponent`, its table as a shell. The `PUT` carries no `MSCRM.SolutionUniqueName`, which puts a table that is not in the solution yet in with its properties.
+- Despite `MSCRM.MergeLabels`, Dataverse overwrites the text of the base language with the one sent when a label leaves the base language out: changing only 1033 in an environment with base language 1031 set both to the English text, and the same happened with 1040. With every current text sent and only the changed ones replaced, the other languages kept theirs, in any order. In that test the base language was also the caller's language, so it may be the caller's language that gets overwritten.
+- Dataverse answers 204 also when it keeps a label: for the logical columns `owningteam` and `owninguser` (`IsLogical` true), on a system table and on a custom one, although both have `IsRenameable` true; `owningbusinessunit`, `ownerid` and `createdon` changed. `dv` reads the column back and fails with `notApplied`.
+- A label that has the text already is not sent, so a second run changes nothing.
+
 ## Early preview
 
 `0.1.0-alpha.1`, with phases 1, 2 and 6, released before phase 4 so that people can try `dv` early. It is a prerelease: commands, options and `--json` output may change in any later release.

@@ -39,6 +39,24 @@ public sealed class LabelLanguagesTests : IDisposable
     }
 
     [Fact]
+    public void A_change_may_leave_out_the_base_language()
+    {
+        var label = new LabelLanguages(1033, [1033, 1031], 1031).ResolveChange(LabelText.Parse("Projekt"), "display name");
+
+        Assert.Equal(new Dictionary<int, string> { [1031] = "Projekt" }, label.Texts);
+    }
+
+    [Fact]
+    public void A_change_in_a_language_that_is_not_provisioned_is_refused()
+    {
+        var languages = new LabelLanguages(1033, [1033, 1031], null);
+
+        var ex = Assert.Throws<InputException>(() => languages.ResolveChange(LabelText.Parse("Project|1036=Projet"), "display name"));
+
+        Assert.Contains("1036, which is not provisioned", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void A_language_that_is_not_provisioned_is_refused()
     {
         var languages = new LabelLanguages(1033, [1033], null);
