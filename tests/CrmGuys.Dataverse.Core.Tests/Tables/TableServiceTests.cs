@@ -226,16 +226,118 @@ public sealed class TableServiceTests : IDisposable
                 }
                 """);
 
-        var metadata = await new TableService(_api.CreateClient()).GetMetadataAsync("cts_project", Ct);
+        var metadata = await new TableService(_api.CreateClient()).GetMetadataAsync("cts_project", null, allLanguages: false, Ct);
 
         Assert.Equal("Project", metadata.DisplayName);
         Assert.Null(metadata.PluralName);
+        Assert.Null(metadata.Description);
+        Assert.Null(metadata.DisplayNames);
+        Assert.Null(metadata.PluralNames);
+        Assert.Null(metadata.Descriptions);
         Assert.Equal("UserOwned", metadata.Ownership);
         Assert.Equal(["cts_customerid", "cts_customeridname", "cts_projectname"], metadata.Columns.Select(c => c.LogicalName));
-        Assert.Equal(new ColumnMetadata("cts_customerid", "cts_customerid", "Customer", "Customer", "ApplicationRequired", true, false, true, null), metadata.Columns[0]);
+        var customer = metadata.Columns[0];
+        Assert.Equal(("Customer", "Customer", "ApplicationRequired"), (customer.Type, customer.DisplayName, customer.RequiredLevel));
+        Assert.Equal((true, false, true, null), (customer.IsCustom, customer.IsValidForCreate, customer.IsValidForUpdate, customer.AttributeOf));
+        Assert.Null(customer.DisplayNames);
+        Assert.Null(customer.Descriptions);
         Assert.Equal("cts_customerid", metadata.Columns[1].AttributeOf);
-        Assert.Contains("$expand=Attributes($select=", Uri.UnescapeDataString(_api.Handler.Requests[1].Uri.Query), StringComparison.Ordinal);
+        var query = Uri.UnescapeDataString(_api.Handler.Requests[1].Uri.Query);
+        Assert.Contains("$expand=Attributes($select=", query, StringComparison.Ordinal);
+        Assert.DoesNotContain("$filter", query, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public async Task Metadata_has_labels_and_descriptions_in_every_language_and_the_column_flags()
+    {
+        _api.Handler
+            .Respond(HttpStatusCode.OK, Page(TableJson("account", custom: false)))
+            .Respond(HttpStatusCode.OK, $$"""
+                {
+                  "LogicalName": "account", "SchemaName": "Account", "EntitySetName": "accounts", "MetadataId": "{{TableId}}",
+                  "PrimaryIdAttribute": "accountid", "PrimaryNameAttribute": "name", "IsCustomEntity": false, "OwnershipType": "UserOwned",
+                  "DisplayName": {
+                    "LocalizedLabels": [ { "Label": "Firma", "LanguageCode": 1031 }, { "Label": "Account", "LanguageCode": 1033 } ],
+                    "UserLocalizedLabel": { "Label": "Firma", "LanguageCode": 1031 } },
+                  "DisplayCollectionName": {
+                    "LocalizedLabels": [ { "Label": "Accounts", "LanguageCode": 1033 }, { "Label": "Firmen", "LanguageCode": 1031 } ],
+                    "UserLocalizedLabel": { "Label": "Firmen", "LanguageCode": 1031 } },
+                  "Description": {
+                    "LocalizedLabels": [ { "Label": "Ein Unternehmen.", "LanguageCode": 1031 } ],
+                    "UserLocalizedLabel": { "Label": "Ein Unternehmen.", "LanguageCode": 1031 } },
+                  "Attributes": [
+                    { "LogicalName": "createdon", "SchemaName": "CreatedOn", "AttributeTypeName": { "Value": "DateTimeType" },
+                      "DisplayName": {
+                        "LocalizedLabels": [
+                          { "Label": "Created On", "LanguageCode": 1033, "IsManaged": true },
+                          { "Label": "Erstellt am", "LanguageCode": 1031, "IsManaged": true } ],
+                        "UserLocalizedLabel": { "Label": "Erstellt am", "LanguageCode": 1031 } },
+                      "Description": {
+                        "LocalizedLabels": [ { "Label": "When the record was created.", "LanguageCode": 1033 } ],
+                        "UserLocalizedLabel": null },
+                      "RequiredLevel": { "Value": "None" }, "IsCustomAttribute": false, "IsValidForCreate": false, "IsValidForUpdate": false,
+                      "AttributeOf": null, "IsManaged": true,
+                      "IsCustomizable": { "Value": true, "CanBeChanged": false, "ManagedPropertyLogicalName": "iscustomizable" },
+                      "IsRenameable": { "Value": false, "CanBeChanged": false, "ManagedPropertyLogicalName": "isrenameable" } }
+                  ]
+                }
+                """);
+
+        var metadata = await new TableService(_api.CreateClient()).GetMetadataAsync("account", null, allLanguages: true, Ct);
+
+        Assert.Equal("Firma", metadata.DisplayName);
+        Assert.Equal([new(1031, "Firma"), new(1033, "Account")], metadata.DisplayNames);
+        Assert.Equal([new(1031, "Firmen"), new(1033, "Accounts")], metadata.PluralNames);
+        Assert.Equal("Ein Unternehmen.", metadata.Description);
+        Assert.Equal([new(1031, "Ein Unternehmen.")], metadata.Descriptions);
+        var column = Assert.Single(metadata.Columns);
+        Assert.Equal("Erstellt am", column.DisplayName);
+        Assert.Equal([new(1031, "Erstellt am"), new(1033, "Created On")], column.DisplayNames);
+        Assert.Null(column.Description);
+        Assert.Equal([new(1033, "When the record was created.")], column.Descriptions);
+        Assert.True(column.IsManaged);
+        Assert.True(column.IsCustomizable);
+        Assert.False(column.IsRenameable);
+        var query = Uri.UnescapeDataString(_api.Handler.Requests[1].Uri.Query);
+        Assert.Contains("Description", query, StringComparison.Ordinal);
+        Assert.Contains("IsRenameable", query, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Metadata_reads_only_the_named_columns()
+    {
+        _api.Handler
+            .Respond(HttpStatusCode.OK, Page(TableJson()))
+            .Respond(HttpStatusCode.OK, MetadataWith("cts_code", "cts_customerid"));
+
+        var metadata = await new TableService(_api.CreateClient()).GetMetadataAsync("cts_project", ["cts_customerid", "CTS_Code", "cts_code"], allLanguages: false, Ct);
+
+        Assert.Equal(["cts_code", "cts_customerid"], metadata.Columns.Select(c => c.LogicalName));
+        var query = Uri.UnescapeDataString(_api.Handler.Requests[1].Uri.Query);
+        Assert.Contains(";$filter=LogicalName eq 'cts_customerid' or LogicalName eq 'cts_code')", query, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Metadata_fails_for_a_column_the_table_does_not_have()
+    {
+        _api.Handler
+            .Respond(HttpStatusCode.OK, Page(TableJson()))
+            .Respond(HttpStatusCode.OK, MetadataWith("cts_code"));
+
+        var ex = await Assert.ThrowsAsync<DataverseException>(
+            () => new TableService(_api.CreateClient()).GetMetadataAsync("cts_project", ["cts_code", "cts_missing"], allLanguages: false, Ct));
+
+        Assert.Contains("Table 'cts_project' has no column 'cts_missing'", ex.Message, StringComparison.Ordinal);
+    }
+
+    private static string MetadataWith(params string[] columns) =>
+        $$"""
+        {
+          "LogicalName": "cts_project", "SchemaName": "cts_project", "EntitySetName": "cts_projects", "MetadataId": "{{TableId}}",
+          "PrimaryIdAttribute": "cts_projectid", "PrimaryNameAttribute": "cts_projectname", "IsCustomEntity": true,
+          "Attributes": [ {{string.Join(", ", columns.Select(c => $$"""{ "LogicalName": "{{c}}", "SchemaName": "{{c}}" }"""))}} ]
+        }
+        """;
 
     private static string?[] Labels(JsonElement label) =>
         [.. label.GetProperty("LocalizedLabels").EnumerateArray().OrderBy(l => l.GetProperty("LanguageCode").GetInt32() == 1033 ? 0 : 1).Select(l => l.GetProperty("Label").GetString())];

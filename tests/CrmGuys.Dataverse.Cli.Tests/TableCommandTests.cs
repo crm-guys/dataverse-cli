@@ -237,5 +237,100 @@ public sealed class TableCommandTests : IDisposable
         var column = Assert.Single(table.GetProperty("columns").EnumerateArray());
         Assert.Equal("String", column.GetProperty("type").GetString());
         Assert.Contains("cts_projectname  String", text, StringComparison.Ordinal);
+        Assert.False(table.TryGetProperty("displayNames", out _));
+        Assert.False(table.TryGetProperty("pluralNames", out _));
+        Assert.False(table.TryGetProperty("descriptions", out _));
+        Assert.False(column.TryGetProperty("displayNames", out _));
+        Assert.False(column.TryGetProperty("descriptions", out _));
+        Assert.Equal(JsonValueKind.Null, column.GetProperty("description").ValueKind);
+        Assert.False(column.GetProperty("isRenameable").GetBoolean());
     }
+
+    [Fact]
+    public async Task Metadata_writes_labels_in_every_language_and_the_column_flags_as_json()
+    {
+        await CreateProfileWithSolutionAsync(_dv);
+        _dv.Http.Respond(HttpStatusCode.OK, Page(Table("account", custom: false))).Respond(HttpStatusCode.OK, AccountCreatedOn);
+
+        var json = (await _dv.RunOkAsync("table", "metadata", "account", "--column", "createdon", "--all-languages", "--json")).Json();
+
+        var table = json.GetProperty("table");
+        Assert.Equal("Firma", table.GetProperty("displayName").GetString());
+        Assert.Equal("Account", table.GetProperty("displayNames").GetProperty("1033").GetString());
+        Assert.Equal("Firmen", table.GetProperty("pluralNames").GetProperty("1031").GetString());
+        Assert.Equal(JsonValueKind.Null, table.GetProperty("description").ValueKind);
+        Assert.Empty(table.GetProperty("descriptions").EnumerateObject());
+        var column = Assert.Single(table.GetProperty("columns").EnumerateArray());
+        Assert.Equal("Erstellt am", column.GetProperty("displayName").GetString());
+        Assert.Equal(["1031", "1033"], column.GetProperty("displayNames").EnumerateObject().Select(p => p.Name));
+        Assert.Equal("Created On", column.GetProperty("displayNames").GetProperty("1033").GetString());
+        Assert.Equal("Datum der Erstellung.", column.GetProperty("description").GetString());
+        Assert.Equal("Date the record was created.", column.GetProperty("descriptions").GetProperty("1033").GetString());
+        Assert.True(column.GetProperty("isManaged").GetBoolean());
+        Assert.True(column.GetProperty("isCustomizable").GetBoolean());
+        Assert.False(column.GetProperty("isRenameable").GetBoolean());
+        Assert.Contains("$filter=LogicalName eq 'createdon'", Uri.UnescapeDataString(_dv.Http.Requests[1].Uri.Query), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Metadata_with_a_column_writes_its_label_description_and_flags_in_the_users_language()
+    {
+        await CreateProfileWithSolutionAsync(_dv);
+        _dv.Http.Respond(HttpStatusCode.OK, Page(Table("account", custom: false))).Respond(HttpStatusCode.OK, AccountCreatedOn);
+
+        var text = (await _dv.RunOkAsync("table", "metadata", "account", "--column", "createdon")).Output;
+
+        Assert.Contains("Display name: Erstellt am" + Environment.NewLine, text, StringComparison.Ordinal);
+        Assert.Contains("Description:  Datum der Erstellung." + Environment.NewLine, text, StringComparison.Ordinal);
+        Assert.Contains("Renameable:   no", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("Created On", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Metadata_with_a_column_and_all_languages_writes_every_label_and_description()
+    {
+        await CreateProfileWithSolutionAsync(_dv);
+        _dv.Http.Respond(HttpStatusCode.OK, Page(Table("account", custom: false))).Respond(HttpStatusCode.OK, AccountCreatedOn);
+
+        var text = (await _dv.RunOkAsync("table", "metadata", "account", "--column", "createdon", "--all-languages")).Output;
+
+        Assert.Contains("Column:       createdon", text, StringComparison.Ordinal);
+        Assert.Contains("Display name: 1031  Erstellt am" + Environment.NewLine + "              1033  Created On", text, StringComparison.Ordinal);
+        Assert.Contains("Description:  1031  Datum der Erstellung.", text, StringComparison.Ordinal);
+        Assert.Contains("Customizable: yes", text, StringComparison.Ordinal);
+        Assert.Contains("Renameable:   no", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("DISPLAY NAME", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Metadata_fails_for_an_unknown_column()
+    {
+        await CreateProfileWithSolutionAsync(_dv);
+        _dv.Http.Respond(HttpStatusCode.OK, Page(Table("account", custom: false))).Respond(HttpStatusCode.OK, AccountCreatedOn);
+
+        var result = await _dv.RunAsync("table", "metadata", "account", "--column", "createdon", "--column", "missing", "--json");
+
+        Assert.Equal(1, result.ExitCode);
+        var error = result.Json().GetProperty("error");
+        Assert.Equal("dataverse", error.GetProperty("kind").GetString());
+        Assert.Contains("has no column 'missing'", error.GetProperty("message").GetString(), StringComparison.Ordinal);
+    }
+
+    private const string AccountCreatedOn = """
+        { "LogicalName": "account", "SchemaName": "Account", "EntitySetName": "accounts", "MetadataId": "33333333-3333-3333-3333-333333333333",
+          "PrimaryIdAttribute": "accountid", "PrimaryNameAttribute": "name", "IsCustomEntity": false, "OwnershipType": "UserOwned",
+          "DisplayName": { "LocalizedLabels": [ { "Label": "Firma", "LanguageCode": 1031 }, { "Label": "Account", "LanguageCode": 1033 } ],
+                           "UserLocalizedLabel": { "Label": "Firma", "LanguageCode": 1031 } },
+          "DisplayCollectionName": { "LocalizedLabels": [ { "Label": "Firmen", "LanguageCode": 1031 }, { "Label": "Accounts", "LanguageCode": 1033 } ],
+                                     "UserLocalizedLabel": { "Label": "Firmen", "LanguageCode": 1031 } },
+          "Description": { "LocalizedLabels": [], "UserLocalizedLabel": null },
+          "Attributes": [ { "LogicalName": "createdon", "SchemaName": "CreatedOn", "AttributeTypeName": { "Value": "DateTimeType" },
+                            "DisplayName": { "LocalizedLabels": [ { "Label": "Created On", "LanguageCode": 1033 }, { "Label": "Erstellt am", "LanguageCode": 1031 } ],
+                                             "UserLocalizedLabel": { "Label": "Erstellt am", "LanguageCode": 1031 } },
+                            "Description": { "LocalizedLabels": [ { "Label": "Datum der Erstellung.", "LanguageCode": 1031 },
+                                                                  { "Label": "Date the record was created.", "LanguageCode": 1033 } ],
+                                             "UserLocalizedLabel": { "Label": "Datum der Erstellung.", "LanguageCode": 1031 } },
+                            "RequiredLevel": { "Value": "None" }, "IsCustomAttribute": false, "IsValidForCreate": false, "IsValidForUpdate": false,
+                            "IsManaged": true, "IsCustomizable": { "Value": true }, "IsRenameable": { "Value": false } } ] }
+        """;
 }

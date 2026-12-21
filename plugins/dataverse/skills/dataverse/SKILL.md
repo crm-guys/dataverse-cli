@@ -58,6 +58,8 @@ The profile stores unique names only, so compare display names from `dv publishe
 
 Every label option (`--display-name`, `--plural-name`, `--description`, `--option`, `--true-label`, `--false-label`) takes all languages in one value: the default language first, then `|<lcid>=<text>` per translation, such as `"Project|1031=Projekt"`. Escape a literal `|` or `\` with `\`. Ask once whether the user wants translations, and in which languages; reuse the answer for every label of the task.
 
+To read the labels of existing columns, run `dv table metadata <table> --column <column> --all-languages --json`, with `--column` once per column. `displayNames` and `descriptions` hold every language by LCID, `displayName` and `description` only the user's language. A column with `isRenameable` false keeps its display name; `isCustomizable` false means it cannot be changed at all.
+
 ## Making changes
 
 Show the user every command that changes something, with all values filled in, and run it after they confirm. A table with several columns can be confirmed as one plan. Read-only commands (`status`, `list`, `metadata`, `record query`, `auth status`, `solution version get`, `solution list-components`) need no confirmation.
@@ -69,7 +71,7 @@ Show the user every command that changes something, with all values filled in, a
 
 ### Columns
 
-1. Confirm the table exists: `dv table metadata <table> --json`. Its column list also shows schema names already taken.
+1. Confirm the table exists: `dv table metadata <table>`. Its column list also shows schema names already taken. Read this one as text: on system tables such as account, the `--json` output is about three times as large.
 2. Ask for the display name and type; the types are listed by `dv column add --help`. Then ask for what that type's `--help` marks REQUIRED, and offer its optional settings with their defaults.
 3. Choices: one `--option` per option, in order. `dv` numbers the values from the publisher's option value prefix, so values are never chosen by hand. A choice shared by several columns becomes a global choice (`dv choice create`), used through `--global-choice`.
 4. Ask for the requirement level (`none` unless told otherwise), show the command, confirm, run.
