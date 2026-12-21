@@ -362,6 +362,56 @@ public sealed class SolutionCommandTests : IDisposable
     }
 
     [Fact]
+    public async Task Add_component_adds_a_column_with_its_table_as_a_shell()
+    {
+        _dv.Http.Respond(HttpStatusCode.OK, Page(SolutionJson()))
+            .Respond(HttpStatusCode.OK, Page(SchemaResponses.Table("account", custom: false)))
+            .Respond(HttpStatusCode.OK, Page("""{ "LogicalName": "createdon", "MetadataId": "55555555-5555-5555-5555-555555555555" }"""))
+            .Respond(HttpStatusCode.OK, Page())
+            .Respond(HttpStatusCode.OK, Page())
+            .Respond(HttpStatusCode.OK, "{}")
+            .Respond(HttpStatusCode.OK, "{}");
+
+        var output = (await _dv.RunOkAsync("solution", "add-component", "--table", "account", "--column", "createdon", "--solution", "contoso_core")).Output;
+
+        Assert.Equal(
+            """
+            Added table 'account' to solution 'contoso_core' as a shell, without its columns, forms, views or properties.
+            Added column 'createdon' of table 'account' to solution 'contoso_core'.
+            """,
+            output.Trim().ReplaceLineEndings("\n"));
+        Assert.Equal(2, _dv.Http.Requests.Count(r => r.Method == HttpMethod.Post));
+    }
+
+    [Fact]
+    public async Task Add_component_column_json_names_the_kind_and_table()
+    {
+        _dv.Http.Respond(HttpStatusCode.OK, Page(SolutionJson()))
+            .Respond(HttpStatusCode.OK, Page(SchemaResponses.Table("account", custom: false)))
+            .Respond(HttpStatusCode.OK, Page("""{ "LogicalName": "createdon", "MetadataId": "55555555-5555-5555-5555-555555555555" }"""))
+            .Respond(HttpStatusCode.OK, Page("""{ "solutioncomponentid": "99999999-9999-9999-9999-999999999999" }"""));
+
+        var json = (await _dv.RunOkAsync("solution", "add-component", "--table", "account", "--column", "createdon", "--solution", "contoso_core", "--json")).Json();
+
+        var component = json.GetProperty("component");
+        Assert.Equal("column", component.GetProperty("kind").GetString());
+        Assert.Equal("createdon", component.GetProperty("name").GetString());
+        Assert.Equal("account", component.GetProperty("table").GetString());
+        Assert.False(json.GetProperty("addedToSolution").GetBoolean());
+        Assert.False(json.GetProperty("tableAddedToSolution").GetBoolean());
+    }
+
+    [Fact]
+    public async Task Add_component_column_needs_its_table()
+    {
+        var result = await _dv.RunAsync("solution", "add-component", "--column", "createdon", "--solution", "contoso_core", "--json");
+
+        Assert.Equal(2, result.ExitCode);
+        Assert.Contains("--column needs --table", result.Json().GetProperty("error").GetProperty("message").GetString(), StringComparison.Ordinal);
+        Assert.Empty(_dv.Http.Requests);
+    }
+
+    [Fact]
     public async Task Add_component_refuses_a_managed_solution()
     {
         _dv.Http.Respond(HttpStatusCode.OK, Page(SolutionJson(managed: true)));
@@ -376,6 +426,7 @@ public sealed class SolutionCommandTests : IDisposable
     [Theory]
     [InlineData]
     [InlineData("--form", FormId, "--table", "account")]
+    [InlineData("--form", FormId, "--table", "account", "--column", "createdon")]
     [InlineData("--form", "not-a-guid")]
     [InlineData("--include-required")]
     public async Task Add_component_needs_exactly_one_valid_component(params string[] options)
