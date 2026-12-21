@@ -126,11 +126,19 @@ internal static class TableCommands
     private static Command Metadata(GlobalOptions globals, IServiceProvider services)
     {
         var table = new Argument<string>("table") { Description = "The logical name of the table, such as account or cts_project." };
-        var command = new Command("metadata", "Show a table and its columns.") { table };
+        var column = new Option<string[]>("--column")
+        {
+            Description = "Show only this column, with its labels in every language, its description and its flags. Repeat for more columns.",
+            HelpName = "logical-name",
+            Arity = ArgumentArity.ZeroOrMore,
+            AllowMultipleArgumentsPerToken = false,
+        };
+        var command = new Command("metadata", "Show a table and its columns.") { table, column };
         command.SetHandler(globals, services, async (context, cancellationToken) =>
         {
+            var columnNames = context.ParseResult.GetValue(column) ?? [];
             var client = context.Connect(context.RequireTarget());
-            var metadata = await new TableService(client).GetMetadataAsync(context.ParseResult.GetRequiredValue(table), cancellationToken)
+            var metadata = await new TableService(client).GetMetadataAsync(context.ParseResult.GetRequiredValue(table), columnNames, cancellationToken)
                 .ConfigureAwait(false);
 
             context.WriteResult(new { table = metadata }, output =>
@@ -140,6 +148,17 @@ internal static class TableCommands
                 output.WriteLine($"Primary key:  {metadata.PrimaryIdAttribute}");
                 output.WriteLine($"Primary name: {metadata.PrimaryNameAttribute ?? "(none)"}");
                 output.WriteLine($"Ownership:    {metadata.Ownership}");
+                if (columnNames.Length > 0)
+                {
+                    foreach (var c in metadata.Columns)
+                    {
+                        output.WriteLine();
+                        WriteColumn(output, c);
+                    }
+
+                    return;
+                }
+
                 output.WriteLine();
                 var columns = new TextTable("COLUMN", "TYPE", "REQUIRED", "CREATE", "UPDATE", "CUSTOM", "PART OF", "DISPLAY NAME");
                 foreach (var c in metadata.Columns)
@@ -152,6 +171,39 @@ internal static class TableCommands
             });
         });
         return command;
+    }
+
+    private static void WriteColumn(TextWriter output, ColumnMetadata column)
+    {
+        output.WriteLine($"Column:       {column.LogicalName}");
+        output.WriteLine($"Schema name:  {column.SchemaName}");
+        output.WriteLine($"Type:         {column.Type}");
+        WriteTexts(output, "Display name:", column.DisplayNames);
+        WriteTexts(output, "Description:", column.Descriptions);
+        output.WriteLine($"Required:     {column.RequiredLevel}");
+        output.WriteLine($"Create:       {YesNo(column.IsValidForCreate)}");
+        output.WriteLine($"Update:       {YesNo(column.IsValidForUpdate)}");
+        output.WriteLine($"Part of:      {column.AttributeOf ?? "(none)"}");
+        output.WriteLine($"Custom:       {YesNo(column.IsCustom)}");
+        output.WriteLine($"Managed:      {YesNo(column.IsManaged)}");
+        output.WriteLine($"Customizable: {YesNo(column.IsCustomizable)}");
+        output.WriteLine($"Renameable:   {YesNo(column.IsRenameable)}");
+    }
+
+    private static void WriteTexts(TextWriter output, string heading, IReadOnlyDictionary<int, string> texts)
+    {
+        if (texts.Count == 0)
+        {
+            output.WriteLine($"{heading,-13} (none)");
+            return;
+        }
+
+        var first = true;
+        foreach (var (language, text) in texts)
+        {
+            output.WriteLine($"{(first ? heading : string.Empty),-13} {language}  {text}");
+            first = false;
+        }
     }
 
     private static string YesNo(bool value) => value ? "yes" : "no";

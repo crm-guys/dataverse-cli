@@ -8,9 +8,10 @@ namespace CrmGuys.Dataverse.Core.Tables;
 public sealed class TableService
 {
     private const string Columns = "LogicalName,SchemaName,EntitySetName,MetadataId,PrimaryIdAttribute,PrimaryNameAttribute,IsCustomEntity";
-    private const string MetadataColumns = Columns + ",DisplayName,DisplayCollectionName,OwnershipType";
+    private const string MetadataColumns = Columns + ",DisplayName,DisplayCollectionName,Description,OwnershipType";
     private const string AttributeColumns =
-        "LogicalName,SchemaName,AttributeTypeName,DisplayName,RequiredLevel,IsCustomAttribute,IsValidForCreate,IsValidForUpdate,AttributeOf";
+        "LogicalName,SchemaName,AttributeTypeName,DisplayName,Description,RequiredLevel,IsCustomAttribute,IsValidForCreate,IsValidForUpdate,AttributeOf," +
+        "IsManaged,IsCustomizable,IsRenameable";
 
     private readonly DataverseClient _client;
 
@@ -46,40 +47,45 @@ public sealed class TableService
 
     /// <summary>Reads a table with its columns.</summary>
     /// <param name="logicalName">The logical name.</param>
+    /// <param name="columns">The logical names of the columns to read; every column when <see langword="null"/> or empty.</param>
     /// <param name="cancellationToken">Cancels the requests.</param>
     /// <returns>The table and its columns.</returns>
-    /// <exception cref="DataverseException">No table has that logical name, or a request failed.</exception>
-    public async Task<TableMetadata> GetMetadataAsync(string logicalName, CancellationToken cancellationToken)
+    /// <exception cref="DataverseException">No table has that logical name, the table lacks a named column, or a request failed.</exception>
+    public async Task<TableMetadata> GetMetadataAsync(string logicalName, IReadOnlyCollection<string>? columns, CancellationToken cancellationToken)
     {
         var table = await GetAsync(logicalName, cancellationToken).ConfigureAwait(false);
+        var names = (columns ?? []).Select(c => c.ToLowerInvariant()).Distinct(StringComparer.Ordinal).ToList();
+        var filter = names.Count == 0
+            ? string.Empty
+            : ";$filter=" + string.Join(" or ", names.Select(n => $"LogicalName eq {ODataLiteral.String(n)}"));
         var record = await _client.GetAsync<TableRecord>(
-            $"EntityDefinitions({table.MetadataId})?$select={MetadataColumns}&$expand=Attributes($select={AttributeColumns})",
+            $"EntityDefinitions({table.MetadataId})?$select={MetadataColumns}&$expand=Attributes($select={AttributeColumns}{filter})",
             cancellationToken).ConfigureAwait(false);
-        var columns = (record.Attributes ?? [])
-            .OrderBy(a => a.LogicalName, StringComparer.Ordinal)
-            .Select(a => new ColumnMetadata(
-                a.LogicalName,
-                a.SchemaName,
-                TypeName(a.AttributeTypeName?.Value),
-                a.DisplayName?.Text,
-                a.RequiredLevel?.Value,
-                a.IsCustomAttribute ?? false,
-                a.IsValidForCreate ?? false,
-                a.IsValidForUpdate ?? false,
-                a.AttributeOf))
-            .ToList();
+        var attributes = record.Attributes ?? [];
+        var missing = names.Except(attributes.Select(a => a.LogicalName), StringComparer.Ordinal).ToList();
+        if (missing.Count > 0)
+        {
+            var list = string.Join(", ", missing.Select(n => $"'{n}'"));
+            throw new DataverseException(
+                $"Table '{table.LogicalName}' has no column{(missing.Count == 1 ? string.Empty : "s")} {list} in {_client.Connection.Environment}.");
+        }
+
         return new TableMetadata(
             record.LogicalName,
             record.SchemaName,
             record.DisplayName?.Text,
+            LabelRecord.Texts(record.DisplayName),
             record.DisplayCollectionName?.Text,
+            LabelRecord.Texts(record.DisplayCollectionName),
+            record.Description?.Text,
+            LabelRecord.Texts(record.Description),
             record.EntitySetName,
             record.MetadataId,
             record.PrimaryIdAttribute,
             record.PrimaryNameAttribute,
             record.OwnershipType,
             record.IsCustomEntity ?? false,
-            columns);
+            [.. attributes.OrderBy(a => a.LogicalName, StringComparer.Ordinal).Select(a => a.ToColumn())]);
     }
 
     /// <summary>
@@ -211,6 +217,9 @@ public sealed class TableService
         [JsonPropertyName("DisplayCollectionName")]
         public LabelRecord? DisplayCollectionName { get; set; }
 
+        [JsonPropertyName("Description")]
+        public LabelRecord? Description { get; set; }
+
         [JsonPropertyName("OwnershipType")]
         public string? OwnershipType { get; set; }
 
@@ -248,5 +257,34 @@ public sealed class TableService
 
         [JsonPropertyName("AttributeOf")]
         public string? AttributeOf { get; set; }
+
+        [JsonPropertyName("Description")]
+        public LabelRecord? Description { get; set; }
+
+        [JsonPropertyName("IsManaged")]
+        public bool? IsManaged { get; set; }
+
+        [JsonPropertyName("IsCustomizable")]
+        public ManagedPropertyRecord? IsCustomizable { get; set; }
+
+        [JsonPropertyName("IsRenameable")]
+        public ManagedPropertyRecord? IsRenameable { get; set; }
+
+        public ColumnMetadata ToColumn() => new(
+            LogicalName,
+            SchemaName,
+            TypeName(AttributeTypeName?.Value),
+            DisplayName?.Text,
+            LabelRecord.Texts(DisplayName),
+            Description?.Text,
+            LabelRecord.Texts(Description),
+            RequiredLevel?.Value,
+            IsCustomAttribute ?? false,
+            IsValidForCreate ?? false,
+            IsValidForUpdate ?? false,
+            AttributeOf,
+            IsManaged ?? false,
+            IsCustomizable?.Value ?? false,
+            IsRenameable?.Value ?? false);
     }
 }
