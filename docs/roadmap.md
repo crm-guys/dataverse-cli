@@ -143,6 +143,13 @@ New, not ported:
 - Types with a fixed number are mapped in code. Type 80 (model-driven app) is not even in the `componenttype` choice, and `solutioncomponentdefinition` holds only 18 types below 10000, none of them the common ones. The others, whose numbers differ between environments, come from `solutioncomponentdefinition` and are named after their table (`primaryentityname`).
 - Names come from the definitions of tables, columns, keys, relationships and global choices, and from the records for everything else, through the table's primary name column or a fixed alternative where that is empty (app settings are named by their setting definition). Global choice definitions refuse `$filter`, so each is read on its own. Records are read with `Microsoft.Dynamics.CRM.In`, not `or`: `sitemaps` answers an `or` filter on its ID with only one of the site maps, and an unfiltered query with a single site map.
 
+## Solution search (done)
+
+New, not ported:
+
+- `dv solution list --name` and `--publisher` filter on the server, combined with AND. Dataverse runs `contains` as SQL LIKE, so `_`, `%` and `[` are wildcards there: in a development environment with 275 unmanaged solutions, `contains(uniquename,'_') or contains(friendlyname,'_')` returned all 275, the same filter with `[_]` the 165 that hold an underscore. dv puts these characters in brackets and refuses `*` and `?`, which stay free for a pattern syntax.
+- An empty result with `--publisher` triggers one lookup of the publisher, so a mistyped name fails instead of looking like a publisher without solutions.
+
 ## Early preview
 
 `0.1.0-alpha.1`, with phases 1, 2 and 6, released before phase 4 so that people can try `dv` early. It is a prerelease: commands, options and `--json` output may change in any later release.

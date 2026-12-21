@@ -60,6 +60,54 @@ public sealed class SolutionCommandTests : IDisposable
     }
 
     [Fact]
+    public async Task List_filters_by_name_and_publisher()
+    {
+        _dv.Http.Respond(HttpStatusCode.OK, Page(SolutionJson()));
+
+        var json = (await _dv.RunOkAsync("solution", "list", "--name", "core", "--publisher", "contoso", "--json")).Json();
+
+        Assert.Equal("contoso_core", Assert.Single(json.GetProperty("solutions").EnumerateArray()).GetProperty("uniqueName").GetString());
+        var query = Uri.UnescapeDataString(_dv.Http.Requests[0].Uri.Query);
+        Assert.Contains("(contains(uniquename,'core') or contains(friendlyname,'core'))", query, StringComparison.Ordinal);
+        Assert.Contains("publisherid/uniquename eq 'contoso'", query, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task List_without_a_match_writes_an_empty_list()
+    {
+        _dv.Http.Respond(HttpStatusCode.OK, Page());
+
+        var json = (await _dv.RunOkAsync("solution", "list", "--name", "missing", "--json")).Json();
+
+        Assert.Empty(json.GetProperty("solutions").EnumerateArray());
+    }
+
+    [Fact]
+    public async Task List_fails_for_an_unknown_publisher()
+    {
+        _dv.Http.Respond(HttpStatusCode.OK, Page()).Respond(HttpStatusCode.OK, Page());
+
+        var result = await _dv.RunAsync("solution", "list", "--publisher", "contsoo", "--json");
+
+        Assert.Equal(1, result.ExitCode);
+        Assert.Contains("Publisher 'contsoo' does not exist", result.Json().GetProperty("error").GetProperty("message").GetString(), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("--name", "cts_*")]
+    [InlineData("--name", "core?")]
+    [InlineData("--name", "")]
+    [InlineData("--publisher", " ")]
+    public async Task List_rejects_wildcards_and_empty_values_without_sending_anything(string option, string value)
+    {
+        var result = await _dv.RunAsync("solution", "list", option, value);
+
+        Assert.Equal(2, result.ExitCode);
+        Assert.Contains(option, result.Error, StringComparison.Ordinal);
+        Assert.Empty(_dv.Http.Requests);
+    }
+
+    [Fact]
     public async Task Select_stores_the_solution_and_its_publisher_in_the_profile()
     {
         _dv.Http.Respond(HttpStatusCode.OK, Page(SolutionJson()));

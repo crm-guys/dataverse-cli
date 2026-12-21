@@ -32,7 +32,7 @@ Before `table`, `column` or `choice` commands:
 
 1. `dv status --json`. `profile` is null when `DV_ENVIRONMENT_URL` configures the run (a pipeline): then every schema command needs `--solution`, and the rest of this list does not apply.
 2. No profile → the user runs `dv init` (on a terminal it asks for everything; it also takes every value as an option, see `dv init --help`).
-3. No `profile.solution` → `dv solution list --json`, ask which one, then `dv solution select <unique-name>`, which also stores its publisher.
+3. No `profile.solution` → `dv solution list --json`, ask which one, then `dv solution select <unique-name>`, which also stores its publisher. With many solutions, narrow the list with `--name <text>` (part of the unique or display name, no wildcards) or `--publisher <unique-name>`.
 4. Check the publisher and solution against the default policy below.
 5. `dv auth status --json`: `signedIn` false → the user runs `dv auth login`, see Sign-in.
 
@@ -45,7 +45,7 @@ Work in the default publisher or the default solution only when the user asks fo
 - Default publisher: unique name starts with `DefaultPublisher`, or display name contains "Default Publisher" (also "CDS Default Publisher").
 - Default solution: unique name `Default`, or display name contains "Default Solution".
 
-The profile stores unique names only, so compare display names from `dv publisher list --json` and `dv solution list --json`. When the profile uses a default, list the custom publishers or solutions and ask which to switch to. With none available, offer `dv publisher create` and `dv solution create`, then `dv solution select`.
+The profile stores unique names only, so compare display names from `dv publisher list --json` and `dv solution list --json`. When the profile uses a default, list the custom publishers or solutions and ask which to switch to. With none available, offer `dv publisher create` and `dv solution create`, then `dv solution select`. Before `dv solution create`, check with `dv solution list --name <text> --include-managed --json` that no solution with a similar name exists.
 
 ## Schema names
 

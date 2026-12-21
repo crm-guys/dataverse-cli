@@ -36,12 +36,33 @@ internal static class SolutionCommands
     private static Command List(GlobalOptions globals, IServiceProvider services)
     {
         var includeManaged = new Option<bool>("--include-managed") { Description = "List managed solutions too." };
-        var command = new Command("list", "List the visible unmanaged solutions.") { includeManaged };
+        var name = new Option<string?>("--name")
+        {
+            Description = "Only solutions whose unique name or display name contains this text, case-insensitive. "
+                + "The text is matched as written, without wildcards.",
+            HelpName = "text",
+            CustomParser = result => ParseSearchText(result),
+        };
+        var publisher = new Option<string?>("--publisher")
+        {
+            Description = "Only solutions of this publisher. An unknown publisher is an error.",
+            HelpName = "unique-name",
+            CustomParser = result => ParseText(result, "--publisher"),
+        };
+        var command = new Command("list", "List the visible unmanaged solutions, optionally only those that match a name or a publisher.")
+        {
+            includeManaged, name, publisher,
+        };
         command.SetHandler(globals, services, async (context, cancellationToken) =>
         {
             var client = context.Connect(context.RequireTarget());
-            var solutions = await new SolutionService(client)
-                .ListAsync(context.ParseResult.GetValue(includeManaged), cancellationToken).ConfigureAwait(false);
+            var filter = new SolutionFilter
+            {
+                IncludeManaged = context.ParseResult.GetValue(includeManaged),
+                Name = context.ParseResult.GetValue(name),
+                Publisher = context.ParseResult.GetValue(publisher),
+            };
+            var solutions = await new SolutionService(client).ListAsync(filter, cancellationToken).ConfigureAwait(false);
 
             context.WriteResult(new { solutions }, output =>
             {
@@ -367,5 +388,31 @@ internal static class SolutionCommands
 
         result.AddError($"'{value}' is not a valid solution version: use two to four numbers separated by dots, such as 1.0.0.0.");
         return null;
+    }
+
+    private static string? ParseSearchText(ArgumentResult result)
+    {
+        var value = ParseText(result, "--name");
+        if (value is not null && value.AsSpan().IndexOfAny('*', '?') >= 0)
+        {
+            result.AddError(
+                $"--name matches '{value}' as written and knows no wildcards such as '*' or '?'. "
+                    + "To search by pattern, use 'dv record query --table solution --filter'.");
+            return null;
+        }
+
+        return value;
+    }
+
+    private static string? ParseText(ArgumentResult result, string option)
+    {
+        var value = result.Tokens.Count > 0 ? result.Tokens[0].Value : null;
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            result.AddError($"{option} needs a value that is not empty.");
+            return null;
+        }
+
+        return value;
     }
 }
