@@ -43,7 +43,7 @@ public sealed class PluginCommandTests : IDisposable
 
         var output = (await _dv.RunOkAsync("plugin", "deploy", Fixtures.PathOf("DaxifPlugins"), "--solution", "contoso_core")).Output;
 
-        Assert.StartsWith("Made 12 changes for assembly 'DaxifPlugins' 0.0.0.0 in solution 'contoso_core':", output, StringComparison.Ordinal);
+        Assert.StartsWith("Made 12 changes for assembly 'DaxifPlugins' 1.2.0.0 in solution 'contoso_core':", output, StringComparison.Ordinal);
         Assert.Contains("DaxifPlugins.AccountPlugin: Synchronous Post Update of account", output, StringComparison.Ordinal);
     }
 

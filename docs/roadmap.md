@@ -170,21 +170,21 @@ New, not ported:
 - Dataverse answers 204 also when it keeps a label: for the logical columns `owningteam` and `owninguser` (`IsLogical` true), on a system table and on a custom one, although both have `IsRenameable` true; `owningbusinessunit`, `ownerid` and `createdon` changed. `dv` reads the column back and fails with `notApplied`.
 - A label that has the text already is not sent, so a second run changes nothing.
 
-## Early preview
+## Early releases
 
-`0.1.0-alpha.1`, with phases 1, 2 and 6, released before phase 4 so that people can try `dv` early. It is a prerelease: commands, options and `--json` output may change in any later release.
+`0.1.1`, with phases 1, 2 and 6 and plugin deployment, released before phase 4 so that people can use `dv` early. The `0.1.0-alpha` versions came before it; `0.1.0` was tagged but never published. Commands, options and `--json` output may change in any release before 1.0.
 
-What it does not have yet, and what phase 4 still requires before `0.1.0-preview.1`:
+What it does not have yet, and what phase 4 still requires:
 
 - Web resource deployment (phase 3).
 - `dv`'s own app registration: interactive sign-in needs `--client-id`, for example `--client-id sdk-sample`. Because there is no default client ID yet, adding one later makes no tenant approve again.
 - The rest of phase 4's list: integration tests, real use in a pipeline, security review, guides and a package icon.
 
-## Phase 4: first release
+## Phase 4: first complete release
 
-`0.1.0-preview.1`, with phases 1 to 3.
+Phases 1 to 3.
 
-- **Compatibility contract:** command names, options, the shape of `--json` output and exit codes. Preview releases may still change them, and the release notes call out every change. From 1.0, changes follow semantic versioning.
+- **Compatibility contract:** command names, options, the shape of `--json` output and exit codes. Releases before 1.0 may still change them, and the release notes call out every change. From 1.0, changes follow semantic versioning.
 - **Own app registration:** create a dedicated `crm-guys` Entra tenant, register `dv`'s multi-tenant app there (public client, redirect URIs `http://localhost` and `ms-appx-web://microsoft.aad.brokerplugin/<client-id>` for the broker, delegated Dynamics CRM `user_impersonation`, no secret, at least two owners), and make its client ID the default. The tenant must exist before the release: an app cannot move to another tenant later, and a new client ID would make every customer approve again.
 - **Approval flow tested from a second tenant:** sign in against a Dataverse environment in a tenant other than the app's own, to check the missing-approval error, the admin consent URL and `--client-id sdk-sample` as a customer sees them.
 - **Integration tests:** a Dataverse environment owned by the project, never a customer's, with fixtures such as a sample web resource folder. A CI job runs the tests against it on `main` and before each release, not for pull requests from forks.

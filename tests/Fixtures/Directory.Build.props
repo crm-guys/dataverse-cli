@@ -6,6 +6,8 @@
     <!-- net462 is what Dataverse runs and dv reads, net10.0 is what XrmMockup loads in the tests -->
     <TargetFramework Condition="'$(TargetFrameworks)' == ''" />
     <TargetFrameworks>net462;net10.0</TargetFrameworks>
+    <!-- the tests expect this version, also when a release build sets Version -->
+    <AssemblyVersion>1.2.0.0</AssemblyVersion>
     <Nullable>disable</Nullable>
     <ImplicitUsings>disable</ImplicitUsings>
     <AnalysisMode>None</AnalysisMode>

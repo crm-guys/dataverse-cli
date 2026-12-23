@@ -11,7 +11,7 @@ public sealed class PluginAssemblyReaderTests
         var assembly = PluginAssemblyReader.Read(Fixtures.PathOf("DaxifPlugins"));
 
         Assert.Equal("DaxifPlugins", assembly.Name);
-        Assert.Equal("0.0.0.0", assembly.Version);
+        Assert.Equal("1.2.0.0", assembly.Version);
         Assert.Equal("neutral", assembly.Culture);
         Assert.Null(assembly.PublicKeyToken);
         Assert.Contains("DaxifPlugins.ManualPlugin", assembly.ClassNames);
