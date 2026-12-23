@@ -4,7 +4,7 @@ description: >
   Microsoft Dataverse through the dv CLI. Use when creating or changing tables, columns or
   choices; managing publishers, solutions, solution versions, profiles or sign-in; listing the
   components of a solution or adding existing forms, views, web resources, tables or columns to it;
-  publishing customizations;
+  deploying plugin assemblies with their steps and custom APIs; publishing customizations;
   querying, creating or updating records; scripting dv in a pipeline; or reporting a dv bug or
   missing feature.
 ---
@@ -58,11 +58,11 @@ The profile stores unique names only, so compare display names from `dv publishe
 
 Every label option (`--display-name`, `--plural-name`, `--description`, `--option`, `--true-label`, `--false-label`) takes all languages in one value: the default language first, then `|<lcid>=<text>` per translation, such as `"Project|1031=Projekt"`. Escape a literal `|` or `\` with `\`. Ask once whether the user wants translations, and in which languages; reuse the answer for every label of the task.
 
-To read the labels of existing columns, run `dv table metadata <table> --column <column> --all-languages --json`, with `--column` once per column. `displayNames` and `descriptions` hold every language by LCID, `displayName` and `description` only the user's language. A column with `isRenameable` false keeps its display name; `isCustomizable` false means it cannot be changed at all.
+To read the labels of existing columns, run `dv table metadata <table> --column <column> --all-languages --json`. A column with `isRenameable` false keeps its display name; `isCustomizable` false means it cannot be changed at all.
 
 ## Making changes
 
-Show the user every command that changes something, with all values filled in, and run it after they confirm. A table with several columns can be confirmed as one plan. Read-only commands (`status`, `list`, `metadata`, `record query`, `auth status`, `solution version get`, `solution list-components`) need no confirmation.
+Show the user every command that changes something, with all values filled in, and run it after they confirm. A table with several columns can be confirmed as one plan. Read-only commands (`status`, `list`, `metadata`, `record query`, `auth status`, `solution version get`, `solution list-components`, `plugin list`, any `--dry-run`) need no confirmation.
 
 ### Table
 
@@ -80,7 +80,7 @@ Show the user every command that changes something, with all values filled in, a
 
 ### Changing labels
 
-`dv column update --table <table> --column <column> --display-name <label> --description <label>` changes the labels of an existing column, also a system column; only the languages given change, and the base language may be left out. Read the current labels first with `dv table metadata <table> --column <column> --all-languages --json` and show the user the old and new text of each language. The column goes into the solution with its table as a shell; report `addedToSolution` and `tableAddedToSolution`. Apps show the new labels only once the table is published, so offer `dv publish --table <table>` afterwards, as described under Publishing. Error kind `notApplied` means Dataverse kept the old text, as it does for logical columns such as `owningteam`: report it and do not retry.
+Read the current labels first (see Labels) and show the user the old and new text of each language before running `dv column update`. Languages left out keep their text, the base language too. Report `addedToSolution` and `tableAddedToSolution`. Apps show the new labels only once the table is published, so offer that afterwards, as described under Publishing. Error kind `notApplied` means Dataverse kept the old text, as it does for logical columns such as `owningteam`: report it and do not retry.
 
 ### Table with columns
 
@@ -92,9 +92,15 @@ A create command whose component exists already succeeds and changes nothing, ex
 
 ### Existing components
 
-`dv solution add-component` puts a form, view, web resource, table or column that exists already into the solution without changing it, for example a form changed through the Web API or a column changed in the maker portal. It works on unmanaged solutions only. A column takes `--table` and `--column`, one column per call. A table goes in as a shell, and a form, view or column brings its table as a shell, so an export holds only what was added; never add a table with all its parts in its place. Get a form's ID with `dv record query --table systemform --select formid,name --filter "objecttypecode eq '<table>'"`, a view's with `--table savedquery` and `returnedtypecode`. Read `addedToSolution` and `tableAddedToSolution` in the result.
+`dv solution add-component` is for components that exist already, for example a form changed through the Web API or a column changed in the maker portal. Tables come along as a shell, so an export holds only what was added; never add a table with all its parts in its place. Get a form's ID with `dv record query --table systemform --select formid,name --filter "objecttypecode eq '<table>'"`, a view's with `--table savedquery` and `returnedtypecode`. Report `addedToSolution` and `tableAddedToSolution`.
 
-`dv solution list-components --json` shows what a solution holds, for example to check an `add-component` or what an export will carry. Parts of a table or app are nested in its `components`; a table's `behavior` is `all`, `withoutSubcomponents` or `shell`. `--type form` (or `view`, `webResource`, `appsetting`, a type number) lists one type flat, each with its `parent`. A `null` type or name means dv could not resolve it; report the `componentType` and `id` as they are.
+`dv solution list-components --json` checks the result, or what an export will carry. A `null` type or name means dv could not resolve it; report the `componentType` and `id` as they are.
+
+### Plugins
+
+Steps, images and custom APIs are declared in the plugin's code. Change them there and deploy again, never with `dv record`: the next deployment would undo it.
+
+`dv plugin deploy` deletes by default what the assembly no longer declares, without asking. Run it with `--dry-run --json` first, show the user every `delete` and `recreate` in `changes`, and deploy after they confirm. Report what `kept` lists: dv left it alone, and `reason` says why. dv runs code of the assembly to read it, so deploy only what was built from the user's own code.
 
 ### Publishing
 
@@ -125,7 +131,7 @@ Exit code 2 means the command line or an environment variable is invalid and not
 | `usage` | Fix the command from `--help` of the command |
 | `configuration` | Fix or set the environment variables named in `variables` |
 | `profile` | Pre-flight steps 1 to 3 |
-| `conflict` | Another kind of component has the name; ask for another name |
+| `conflict` | Another kind of component has the name: ask for another name. From `dv plugin deploy`: the message says what blocks the deployment; show it to the user |
 | `signInRequired`, `signInCancelled` | The user runs `dv auth login` |
 | `approvalRequired` | Show `adminConsentUrl` and `loginCommand` |
 | `managedDeviceRequired` | The tenant requires a compliant device; on Windows, the user runs `loginCommand` (`--mode broker`) |
@@ -135,19 +141,4 @@ Exit code 2 means the command line or an environment variable is invalid and not
 
 ## Bugs and missing features
 
-A **bug** is `dv` failing in a way the errors above do not explain: a crash, a wrong result, an error contradicting its own `--help`.
-
-A **missing feature** is a task `dv` has no command or option for. Before calling it missing:
-
-1. Update a global install (see Installing) and check `dv --help` and the closest command's `--help` again.
-2. Read the roadmap, https://github.com/crm-guys/dataverse-cli/blob/main/docs/roadmap.md. Planned: tell the user in which phase. Out of scope: tell the user, name the tool the roadmap points to, and draft no issue.
-3. Finish the task another way where there is one (`pac`, the maker portal, `dv record` against the Web API) and call it a workaround.
-
-For either, offer to draft an issue. When `gh` is installed, look for an existing one first: `gh issue list --repo crm-guys/dataverse-cli --state all --search "<keywords>"`; a match gets a link and, if the user wants, a comment draft instead. Draft it field by field in the issue form:
-
-| Kind | Form | Filed at |
-|---|---|---|
-| Bug | https://github.com/crm-guys/dataverse-cli/blob/main/.github/ISSUE_TEMPLATE/bug.yml | https://github.com/crm-guys/dataverse-cli/issues/new?template=bug.yml |
-| Feature | https://github.com/crm-guys/dataverse-cli/blob/main/.github/ISSUE_TEMPLATE/feature.yml | https://github.com/crm-guys/dataverse-cli/issues/new?template=feature.yml |
-
-The repository is public: replace environment URLs, tenant and client IDs, names and record data with placeholders before showing the draft. The user files the issue. A security problem, such as a token or secret written where it should not be, goes to a private report instead: https://github.com/crm-guys/dataverse-cli/security/advisories/new
+When `dv` fails in a way the errors above do not explain, or has no command or option for a task, read [references/issues.md](references/issues.md) before you call it a bug or a missing feature. It covers what to check first and how to draft an issue. The issue tracker is public: no environment URLs, IDs, names or record data in a draft.
