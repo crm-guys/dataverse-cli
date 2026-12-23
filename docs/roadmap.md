@@ -172,7 +172,7 @@ New, not ported:
 
 ## Early releases
 
-`0.1.0`, with phases 1, 2 and 6 and plugin deployment, released before phase 4 so that people can use `dv` early. The `0.1.0-alpha` versions came before it. Commands, options and `--json` output may change in any release before 1.0.
+`0.1.1`, with phases 1, 2 and 6 and plugin deployment, released before phase 4 so that people can use `dv` early. The `0.1.0-alpha` versions came before it; `0.1.0` was tagged but never published. Commands, options and `--json` output may change in any release before 1.0.
 
 What it does not have yet, and what phase 4 still requires:
 
