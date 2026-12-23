@@ -398,6 +398,47 @@ public sealed class AuthCommandTests : IDisposable
         Assert.Equal("ARRAffinity=abc", new AffinityStore(_dv.Home).Get(AffinityStore.EnvironmentScope, "fabrikam.crm.dynamics.com"));
     }
 
+    [Fact]
+    public async Task A_pipeline_run_signs_in_with_a_service_connection()
+    {
+        SetServiceConnectionVariables();
+        _dv.Http.Respond(HttpStatusCode.OK, """{ "oidcToken": "ado-token" }""").Respond(HttpStatusCode.OK, """{ "value": [] }""");
+
+        await _dv.RunOkAsync("publisher", "list");
+
+        Assert.Equal(["ado-token"], _dv.Identity.Assertions);
+        Assert.StartsWith("https://fabrikam.crm.dynamics.com/", _dv.Http.Requests[1].Uri.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Auth_status_reports_the_service_connection_and_no_tokens()
+    {
+        SetServiceConnectionVariables();
+        _dv.Http.Respond(HttpStatusCode.OK, """{ "oidcToken": "ado-token" }""").Respond(HttpStatusCode.OK, """{ "oidcToken": "ado-token" }""");
+
+        var text = (await _dv.RunOkAsync("auth", "status")).Output;
+        var json = await _dv.RunOkAsync("auth", "status", "--json");
+
+        Assert.Contains("Sign-in:      service-connection", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("Account:", text, StringComparison.Ordinal);
+        Assert.Equal("service-connection", json.Json().GetProperty("auth").GetProperty("mode").GetString());
+        Assert.True(json.Json().GetProperty("signedIn").GetBoolean());
+        Assert.DoesNotContain("-token", text + json.Output + json.Error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_refusal_by_azure_devops_fails_the_command()
+    {
+        SetServiceConnectionVariables();
+        _dv.Http.Respond(HttpStatusCode.Forbidden);
+
+        var result = await _dv.RunAsync("publisher", "list", "--json");
+
+        Assert.Equal(1, result.ExitCode);
+        Assert.Equal("authentication", result.Json().GetProperty("error").GetProperty("kind").GetString());
+        Assert.Contains("Azure DevOps refused", result.Error, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData("auth", "login", "--client-id", "sdk-sample")]
     [InlineData("auth", "logout")]
@@ -432,6 +473,15 @@ public sealed class AuthCommandTests : IDisposable
         Assert.Equal(2, result.ExitCode);
         Assert.Equal("configuration", result.Json().GetProperty("error").GetProperty("kind").GetString());
         Assert.Empty(_dv.Http.Requests);
+    }
+
+    private void SetServiceConnectionVariables()
+    {
+        SetPipelineVariables();
+        _dv.EnvironmentVariables.Remove("DV_CLIENT_SECRET");
+        _dv.EnvironmentVariables["DV_SERVICE_CONNECTION_ID"] = "66666666-6666-6666-6666-666666666666";
+        _dv.EnvironmentVariables["SYSTEM_ACCESSTOKEN"] = "job-token";
+        _dv.EnvironmentVariables["SYSTEM_OIDCREQUESTURI"] = "https://dev.azure.com/contoso/_apis/distributedtask/oidctoken";
     }
 
     private void SetPipelineVariables()

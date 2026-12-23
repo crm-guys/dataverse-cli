@@ -51,6 +51,7 @@ internal static class StatusCommand
     {
         null => "(not signed in yet; see 'dv auth login')",
         { Mode: AuthMode.ClientSecret } => $"client secret, app {auth.ClientId}",
+        { Mode: AuthMode.ServiceConnection } => $"service connection, app {auth.ClientId}",
         { Account: { } account } => $"{PersonMode(auth)}, {account.Username} (app {App(auth.ClientId)})",
         _ => $"{PersonMode(auth)}, signed out (app {App(auth.ClientId)})",
     };

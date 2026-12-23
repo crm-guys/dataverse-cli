@@ -232,6 +232,75 @@ public sealed class AuthenticationServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task A_service_connection_run_requests_a_new_azure_devops_token_for_every_token_request()
+    {
+        SetServiceConnection();
+        _http.Respond(HttpStatusCode.OK, """{ "oidcToken": "ado-1" }""").Respond(HttpStatusCode.OK, """{ "oidcToken": "ado-2" }""");
+        var credential = Service().CreateCredential(ServiceConnectionTarget);
+        var context = new TokenRequestContext(["https://contoso.crm4.dynamics.com/.default"]);
+
+        await credential.GetTokenAsync(context, Ct);
+        await credential.GetTokenAsync(context, Ct);
+
+        Assert.Equal(["ado-1", "ado-2"], _platform.Assertions);
+        Assert.Same(_platform.FederatedRequests[0], _platform.FederatedRequests[1]);
+        Assert.Equal((OwnApp, Tenant), (_platform.FederatedRequests[0].ClientId, _platform.FederatedRequests[0].TenantId));
+        Assert.Equal("https://contoso.crm4.dynamics.com/.default", _platform.RequestedScopes[0]);
+        var request = _http.Requests[0];
+        Assert.Equal(HttpMethod.Post, request.Method);
+        Assert.Equal(
+            "https://dev.azure.com/contoso/_apis/distributedtask/oidctoken?api-version=7.1&serviceConnectionId=66666666-6666-6666-6666-666666666666",
+            request.Uri.ToString());
+        Assert.Equal("Bearer job-token", request.Header("Authorization"));
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.Unauthorized, null, "Azure DevOps rejected SYSTEM_ACCESSTOKEN (HTTP 401)")]
+    [InlineData(HttpStatusCode.Forbidden, """{ "message": "Not authorized." }""", "refused a token for service connection 66666666-6666-6666-6666-666666666666 (HTTP 403: Not authorized.)")]
+    [InlineData(HttpStatusCode.BadRequest, """{ "count": 123, "value": "There is no explicit reference to service connection." }""", "(HTTP 400: There is no explicit reference to service connection.)")]
+    [InlineData(HttpStatusCode.BadRequest, null, "a task in the same stage references it by name")]
+    [InlineData(HttpStatusCode.NotFound, null, "this pipeline may use it")]
+    [InlineData(HttpStatusCode.Found, null, "issued no token")]
+    [InlineData(HttpStatusCode.OK, "<html>Sign in</html>", "issued no token")]
+    [InlineData(HttpStatusCode.OK, """{ "oidcToken": null }""", "issued no token")]
+    [InlineData(HttpStatusCode.InternalServerError, "[]", "issued no token for service connection 66666666-6666-6666-6666-666666666666 (HTTP 500)")]
+    public async Task Status_reports_a_refusal_by_azure_devops(HttpStatusCode code, string? body, string expected)
+    {
+        SetServiceConnection();
+        _http.Respond(code, body);
+
+        var status = await Service().GetStatusAsync(ServiceConnectionTarget, Ct);
+
+        Assert.False(status.SignedIn);
+        Assert.Equal(AuthenticationFailure.Failed, status.Problem);
+        Assert.Contains(expected, status.ProblemMessage, StringComparison.Ordinal);
+        Assert.DoesNotContain("job-token", status.ProblemMessage, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Status_reports_that_azure_devops_cannot_be_reached()
+    {
+        SetServiceConnection();
+        _http.Fail(new HttpRequestException("No such host is known."));
+
+        var status = await Service().GetStatusAsync(ServiceConnectionTarget, Ct);
+
+        Assert.Contains("Azure DevOps cannot be reached", status.ProblemMessage, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Status_reports_a_missing_federated_credential_as_a_refusal_by_entra()
+    {
+        SetServiceConnection();
+        _http.Respond(HttpStatusCode.OK, """{ "oidcToken": "ado-1" }""");
+        _platform.ClientFailure = new MsalServiceException("invalid_client", "AADSTS700213: No matching federated identity record found.");
+
+        var status = await Service().GetStatusAsync(ServiceConnectionTarget, Ct);
+
+        Assert.StartsWith("Entra did not accept the token of the service connection", status.ProblemMessage, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Status_reports_a_token_or_why_there_is_none()
     {
         var before = await Service().GetStatusAsync(Target(), Ct);
@@ -381,8 +450,18 @@ public sealed class AuthenticationServiceTests : IDisposable
             "WWW-Authenticate",
             $"Bearer authorization_uri=https://login.microsoftonline.com/{tenant}/oauth2/authorize, resource_id=https://contoso.crm4.dynamics.com/"));
 
+    private static ConnectionTarget ServiceConnectionTarget =>
+        ConnectionTarget.ForEnvironmentVariables(Contoso, OwnApp, Tenant, AuthMode.ServiceConnection);
+
+    private void SetServiceConnection()
+    {
+        _variables["DV_SERVICE_CONNECTION_ID"] = "66666666-6666-6666-6666-666666666666";
+        _variables["SYSTEM_ACCESSTOKEN"] = "job-token";
+        _variables["SYSTEM_OIDCREQUESTURI"] = "https://dev.azure.com/contoso/_apis/distributedtask/oidctoken";
+    }
+
     private AuthenticationService Service() =>
-        new(_store, _platform, new TenantDiscovery(new SingleClientFactory(_http)), new EnvironmentVariables(_variables.GetValueOrDefault));
+        new(_store, _platform, new TenantDiscovery(new SingleClientFactory(_http)), new ServiceConnectionTokens(new SingleClientFactory(_http)), new EnvironmentVariables(_variables.GetValueOrDefault));
 
     private sealed class SingleClientFactory(HttpMessageHandler handler) : IHttpClientFactory
     {

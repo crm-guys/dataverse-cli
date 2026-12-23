@@ -9,7 +9,7 @@ public static class AuthenticationServiceCollectionExtensions
 {
     /// <summary>
     /// Registers <see cref="AuthenticationService"/>, <see cref="ConnectionTargetResolver"/> and
-    /// <see cref="TenantDiscovery"/> with its HTTP client, and MSAL as the <see cref="IIdentityPlatform"/>
+    /// <see cref="TenantDiscovery"/> and <see cref="ServiceConnectionTokens"/> with their HTTP clients, and MSAL as the <see cref="IIdentityPlatform"/>
     /// unless one is registered already. Needs <see cref="ProfileStore"/>, <see cref="ProfileResolver"/>
     /// and <see cref="EnvironmentVariables"/>.
     /// </summary>
@@ -20,8 +20,12 @@ public static class AuthenticationServiceCollectionExtensions
         ArgumentNullException.ThrowIfNull(services);
         services.TryAddSingleton<IIdentityPlatform, MsalIdentityPlatform>();
         services.TryAddSingleton<TenantDiscovery>();
+        services.TryAddSingleton<ServiceConnectionTokens>();
         services.TryAddSingleton<AuthenticationService>();
         services.TryAddSingleton<ConnectionTargetResolver>();
+        services.AddHttpClient(ServiceConnectionTokens.HttpClientName)
+            .ConfigureHttpClient(http => http.Timeout = TimeSpan.FromSeconds(30))
+            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { UseCookies = false, AllowAutoRedirect = false });
         return services.AddHttpClient(TenantDiscovery.HttpClientName)
             .ConfigureHttpClient(http => http.Timeout = TimeSpan.FromSeconds(30))
             .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { UseCookies = false });

@@ -15,6 +15,15 @@ public sealed class EnvironmentVariables
     /// <summary>The client secret of client secret sign-in, with or without a profile.</summary>
     public const string ClientSecret = "DV_CLIENT_SECRET";
 
+    /// <summary>Configures a run without a profile: the Azure DevOps service connection that replaces the client secret.</summary>
+    public const string ServiceConnectionId = "DV_SERVICE_CONNECTION_ID";
+
+    /// <summary>The access token of an Azure DevOps pipeline job, which the pipeline step has to map.</summary>
+    public const string SystemAccessToken = "SYSTEM_ACCESSTOKEN";
+
+    /// <summary>Set by Azure DevOps: where a pipeline job requests tokens for service connections.</summary>
+    public const string SystemOidcRequestUri = "SYSTEM_OIDCREQUESTURI";
+
     private readonly Func<string, string?> _read;
 
     /// <summary>Creates the reader.</summary>

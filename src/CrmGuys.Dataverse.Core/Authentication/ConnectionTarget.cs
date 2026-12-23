@@ -40,14 +40,15 @@ public sealed record ConnectionTarget
         return new ConnectionTarget(profile.Profile.Environment, profile, profile.Profile.Auth);
     }
 
-    /// <summary>Creates the target of a run configured by environment variables, which always signs in with a client secret.</summary>
+    /// <summary>Creates the target of a run configured by environment variables.</summary>
     /// <param name="environment">The environment.</param>
     /// <param name="clientId">The client ID of the app registration.</param>
     /// <param name="tenantId">The tenant.</param>
+    /// <param name="mode">How the app signs in: with a client secret or a service connection.</param>
     /// <returns>The target.</returns>
-    public static ConnectionTarget ForEnvironmentVariables(EnvironmentUrl environment, Guid clientId, Guid tenantId)
+    public static ConnectionTarget ForEnvironmentVariables(EnvironmentUrl environment, Guid clientId, Guid tenantId, AuthMode mode = AuthMode.ClientSecret)
     {
         ArgumentNullException.ThrowIfNull(environment);
-        return new ConnectionTarget(environment, null, new ProfileAuth(AuthMode.ClientSecret, clientId, tenantId));
+        return new ConnectionTarget(environment, null, new ProfileAuth(mode, clientId, tenantId));
     }
 }

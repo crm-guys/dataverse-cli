@@ -14,6 +14,12 @@ public enum AuthMode
     /// Windows keeps the tokens, MSAL's encrypted cache only the account. Windows only.
     /// </summary>
     Broker,
+
+    /// <summary>
+    /// An app registration signs in with a token of the Azure DevOps service connection in
+    /// <c>DV_SERVICE_CONNECTION_ID</c>; tokens stay in memory. Only for runs without a profile.
+    /// </summary>
+    ServiceConnection,
 }
 
 /// <summary>

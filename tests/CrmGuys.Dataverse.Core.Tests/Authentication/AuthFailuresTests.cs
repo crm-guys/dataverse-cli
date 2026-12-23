@@ -30,6 +30,22 @@ public sealed class AuthFailuresTests
         Assert.True(translated.Approval.SdkSampleIsAlternative);
     }
 
+    [Theory]
+    [InlineData("AADSTS70021")]
+    [InlineData("AADSTS700211")]
+    [InlineData("AADSTS700212")]
+    [InlineData("AADSTS700213")]
+    public void A_missing_federated_credential_names_the_app_and_the_reason_from_entra(string code)
+    {
+        var translated = AuthFailures.Translate(
+            new MsalUiRequiredException("invalid_grant", $"{code}: No match for subject 'sc://contoso/project/connection'."), App, Tenant, null, broker: false);
+
+        Assert.Equal(AuthenticationFailure.Failed, translated?.Reason);
+        Assert.Equal(code, translated?.EntraErrorCode);
+        Assert.Contains($"app {App} in tenant {Tenant} has no matching federated credential", translated?.Message, StringComparison.Ordinal);
+        Assert.Contains("sc://contoso/project/connection", translated?.Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void The_sdk_sample_is_no_way_past_its_own_missing_approval()
     {

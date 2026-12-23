@@ -5,7 +5,7 @@ namespace CrmGuys.Dataverse.Core.Authentication;
 /// <summary>
 /// The Microsoft identity platform as dv uses it: sign-in through the browser or the Windows
 /// sign-in broker, tokens from a persistent cache or the broker, and tokens for an app with a
-/// client secret. Implementations throw the exceptions of MSAL
+/// client secret or a federated token. Implementations throw the exceptions of MSAL
 /// (<c>Microsoft.Identity.Client</c>); <see cref="AuthenticationService"/> translates them.
 /// </summary>
 public interface IIdentityPlatform
@@ -37,6 +37,13 @@ public interface IIdentityPlatform
     /// <param name="cancellationToken">Cancels the request.</param>
     /// <returns>The token.</returns>
     Task<AccessToken> AcquireTokenForClientAsync(ClientSecretApp app, IReadOnlyList<string> scopes, CancellationToken cancellationToken);
+
+    /// <summary>Gets a token for an app with a token of another issuer. Tokens are cached in memory only.</summary>
+    /// <param name="app">The app, tenant and the source of the other issuer's tokens.</param>
+    /// <param name="scopes">The scopes of the token.</param>
+    /// <param name="cancellationToken">Cancels the request.</param>
+    /// <returns>The token.</returns>
+    Task<AccessToken> AcquireTokenForFederatedAppAsync(FederatedApp app, IReadOnlyList<string> scopes, CancellationToken cancellationToken);
 
     /// <summary>
     /// Removes accounts of an app, with their tokens, from a persistent cache, or signs them out of
@@ -120,4 +127,29 @@ public sealed class ClientSecretApp
     /// <summary>Describes the app without its secret.</summary>
     /// <returns>The client ID and tenant.</returns>
     public override string ToString() => $"app {ClientId} in tenant {TenantId}";
+}
+
+/// <summary>An app registration that signs in with tokens of an issuer it trusts, such as Azure DevOps.</summary>
+public sealed class FederatedApp
+{
+    /// <summary>Creates the app.</summary>
+    /// <param name="clientId">The client ID.</param>
+    /// <param name="tenantId">The tenant.</param>
+    /// <param name="requestAssertion">Requests a new token from the issuer; called for every token request to Entra.</param>
+    public FederatedApp(Guid clientId, Guid tenantId, Func<CancellationToken, Task<string>> requestAssertion)
+    {
+        ArgumentNullException.ThrowIfNull(requestAssertion);
+        ClientId = clientId;
+        TenantId = tenantId;
+        RequestAssertion = requestAssertion;
+    }
+
+    /// <summary>Gets the client ID.</summary>
+    public Guid ClientId { get; }
+
+    /// <summary>Gets the tenant.</summary>
+    public Guid TenantId { get; }
+
+    /// <summary>Gets the function that requests a new token from the issuer.</summary>
+    public Func<CancellationToken, Task<string>> RequestAssertion { get; }
 }

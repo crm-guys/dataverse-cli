@@ -120,7 +120,7 @@ Build a new `formxml`, `fetchxml` or web resource `content` from the unpublished
 
 Signing in is the user's job: they run `dv auth login`, which opens the browser, or with `--mode broker` the Windows sign-in (Windows only, for tenants that require a compliant device). The first login of a profile needs `--client-id`: `sdk-sample` (the Dataverse SDK sample app, approved in many tenants) or their organization's app registration. With kind `approvalRequired`, show the user `adminConsentUrl` and `loginCommand` from the error.
 
-Pipelines sign in with the variables `DV_ENVIRONMENT_URL`, `DV_TENANT_ID`, `DV_CLIENT_ID` and `DV_CLIENT_SECRET`. The secret comes from the pipeline's secret store: keep it out of command lines, scripts, files and the chat. `dv auth status --json` checks a configuration without changing anything.
+Pipelines sign in with the variables `DV_ENVIRONMENT_URL`, `DV_TENANT_ID`, `DV_CLIENT_ID` and `DV_CLIENT_SECRET`. The secret comes from the pipeline's secret store: keep it out of command lines, scripts, files and the chat. In Azure DevOps, `DV_SERVICE_CONNECTION_ID` with `SYSTEM_ACCESSTOKEN: $(System.AccessToken)` replaces the secret by a service connection with workload identity federation; a task in the same stage must also reference that connection by name. `dv auth status --json` checks a configuration without changing anything.
 
 Profile selection, pipelines and token storage are described in the README: https://github.com/crm-guys/dataverse-cli#usage
 

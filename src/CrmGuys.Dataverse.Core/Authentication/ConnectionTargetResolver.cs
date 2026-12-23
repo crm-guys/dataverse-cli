@@ -50,12 +50,28 @@ public sealed class ConnectionTargetResolver
                 [EnvironmentVariables.EnvironmentUrl]);
         }
 
-        string[] required = [EnvironmentVariables.EnvironmentUrl, EnvironmentVariables.TenantId, EnvironmentVariables.ClientId, EnvironmentVariables.ClientSecret];
+        var usesServiceConnection = _variables.Get(EnvironmentVariables.ServiceConnectionId) is not null;
+        if (usesServiceConnection && _variables.Get(EnvironmentVariables.ClientSecret) is not null)
+        {
+            throw new ConfigurationException(
+                $"{EnvironmentVariables.ClientSecret} and {EnvironmentVariables.ServiceConnectionId} are both set, but a run signs in with only one of them. Remove one.",
+                [EnvironmentVariables.ClientSecret, EnvironmentVariables.ServiceConnectionId]);
+        }
+
+        string[] required =
+        [
+            EnvironmentVariables.EnvironmentUrl,
+            EnvironmentVariables.TenantId,
+            EnvironmentVariables.ClientId,
+            usesServiceConnection ? EnvironmentVariables.ServiceConnectionId : EnvironmentVariables.ClientSecret,
+        ];
         var missing = required.Where(name => _variables.Get(name) is null).ToArray();
         if (missing.Length > 0)
         {
             throw new ConfigurationException(
-                $"A run without a profile needs {string.Join(", ", required)}; missing: {string.Join(", ", missing)}.",
+                $"A run without a profile needs {string.Join(", ", required)}"
+                + (usesServiceConnection ? string.Empty : $" (or {EnvironmentVariables.ServiceConnectionId} instead of the secret in Azure DevOps)")
+                + $"; missing: {string.Join(", ", missing)}.",
                 missing);
         }
 
@@ -82,6 +98,13 @@ public sealed class ConnectionTargetResolver
             throw new ConfigurationException($"{EnvironmentVariables.ClientId}: {ex.Message}", [EnvironmentVariables.ClientId]);
         }
 
-        return ConnectionTarget.ForEnvironmentVariables(environment, clientId, tenantId);
+        if (usesServiceConnection)
+        {
+            // fails here when the pipeline's own variables are missing, before the command starts
+            _ = ServiceConnection.FromVariables(_variables);
+        }
+
+        return ConnectionTarget.ForEnvironmentVariables(
+            environment, clientId, tenantId, usesServiceConnection ? AuthMode.ServiceConnection : AuthMode.ClientSecret);
     }
 }
