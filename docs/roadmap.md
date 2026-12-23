@@ -194,24 +194,23 @@ What it does not have yet, and what phase 4 still requires before `0.1.0-preview
 - **Repository:** a package icon.
 - **Publish:** push the tag, approve the run in the `release` environment, check the package page on nuget.org, then install from nuget.org in a real pipeline.
 
-## Phase 5: plugin deployment
+## Phase 5: plugin deployment (done, except packages and trace logs)
 
-After the first release.
+Built ahead of phase 3, after the example of XrmSync and Daxif instead of the deployment prototype. Commands: `dv plugin deploy`, `dv plugin list`.
 
-Ported from the deployment prototype's plugin sync:
+- **Registration contract:** the formats of Daxif and XrmPluginCore, because XrmMockup reads them too: unit tests and deployments share one declaration. Attributes or a manifest file would stay invisible to XrmMockup until its metadata is generated again after a deployment.
+- **dv runs customer code.** Both formats declare steps in constructors, so `MetadataLoadContext` cannot read them. `dv` creates the plugin classes, in a load context of their own, and never calls `Execute`. The contracts are found by name, so `dv` ships no XrmPluginCore assembly.
+- **`--mode sync` deletes by default,** as Daxif does; `add` and `delete` do one half each. There is no `--prune`.
+- **One transaction.** A `$batch` change set covers plugin assemblies: when a later write failed, the uploaded assembly, the deleted types and the new steps were all rolled back. The error names the failed write by `Content-ID`.
+- Dataverse refuses an assembly that lacks a registered class (`0x8004418b`), so deletions come before the upload and new types after it.
+- An update of `sdkmessageprocessingstepimage` without its step fails with "An unexpected error occurred" (`0x80040216`), and so does a `PATCH` of `pluginassembly` with the `MSCRM.SolutionUniqueName` header; the assembly goes into the solution with `AddSolutionComponent`. For steps, custom APIs and their parameters, a `PATCH` with the header adds them to the solution.
+- Whether the assembly changed is decided by comparing `content`. `sourcehash` is empty unless the deploying tool writes it, and stays old when another tool updates the assembly; `dv` writes it for Daxif and XrmSync.
+- A custom API gets a step in stage 30 for its implementation, which cannot be deleted on its own; `dv` leaves stage 30 out.
 
-- Compare the plugin assembly with what is registered in Dataverse, then apply the difference: assembly create or update, plugin types, steps, images, solution components.
-- Match existing steps by stage within a (type, message, table) group, and never treat a Custom API's implementation step as stale.
-- Remove steps the assembly no longer defines only with an explicit `--prune`.
+Still open:
 
-Changes while porting:
-
-- **Public registration contract.** The prototype reads registrations from one company's plugin base class. `dv` needs a contract anyone can use: either attributes distributed as a source-only NuGet package (so plugin assemblies gain no runtime dependency), or a registration manifest file in the repository. To be decided before implementation.
-- **Never execute customer code.** Read the assembly with `MetadataLoadContext` instead of loading it and calling into it. This also removes the dependency on the .NET Framework SDK assemblies.
-- **Plugin packages:** support assemblies with dependencies (plugin packages) as well as classic single assemblies.
-- `--dry-run` and `--json` output of the planned changes.
-
-Commands: `dv plugin deploy`, `dv plugin list`; reading plugin trace logs (`dv plugin trace`) is ported too.
+- **Plugin packages:** assemblies with dependencies. `dv` refuses to update an assembly that belongs to a package.
+- Reading plugin trace logs (`dv plugin trace`).
 
 ## Later
 
@@ -226,7 +225,3 @@ Commands: `dv plugin deploy`, `dv plugin list`; reading plugin trace logs (`dv p
 - **What `pac` and the Power Platform Build Tools already do well:** solution pack, unpack, import and export; canvas app packing. Pipelines use those tools alongside `dv`.
 - **Agent-specific policies:** `dv` does not try to detect AI agents or apply separate permissions to them. What an agent can do is decided by the identity it signs in with.
 - **Data pseudonymization and usage telemetry.**
-
-## Open decisions
-
-- **Plugin registration contract:** source-only attributes, a manifest file, or both (see phase 5).

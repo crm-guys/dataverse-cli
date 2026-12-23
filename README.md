@@ -1,8 +1,8 @@
 # dataverse-cli
 
-`dv` is a command-line tool for Microsoft Dataverse. It works with solutions, tables, columns, choices and records, from a developer workstation or a CI/CD pipeline. Deployment of web resources and plugins is planned.
+`dv` is a command-line tool for Microsoft Dataverse. It works with solutions, tables, columns, choices, plugins and records, from a developer workstation or a CI/CD pipeline. Deployment of web resources is planned.
 
-> **Status:** early preview (`0.1.0-alpha.1`). Profiles, sign-in, publishers, solutions, tables, columns, choices, records and publishing work. Commands, options and `--json` output may still change in any release until 1.0. `dv` has no app registration of its own yet, so interactive sign-in needs `--client-id` (see [Authentication](#authentication)). See the [roadmap](https://github.com/crm-guys/dataverse-cli/blob/main/docs/roadmap.md) for what is planned.
+> **Status:** early preview (`0.1.0-alpha.1`). Profiles, sign-in, publishers, solutions, tables, columns, choices, plugins, records and publishing work. Commands, options and `--json` output may still change in any release until 1.0. `dv` has no app registration of its own yet, so interactive sign-in needs `--client-id` (see [Authentication](#authentication)). See the [roadmap](https://github.com/crm-guys/dataverse-cli/blob/main/docs/roadmap.md) for what is planned.
 
 ## Install
 
@@ -235,6 +235,33 @@ Changes to forms, views, labels and web resources reach users only once they are
 
 Before it publishes, `dv publish` lists the drafts that go live: forms, views and charts of each table, and each web resource, whose unpublished version differs from the published one. `--dry-run` stops there. With `--json`, the list is `drafts`, each with `kind` (`form`, `view`, `chart` or `webResource`), `id`, `name`, `table` and the `changed` columns (`formxml`; `fetchxml` and `layoutxml`; `datadescription` and `presentationdescription`; `content`). The list leaves out drafts of columns, table properties, the ribbon and choices, which Dataverse does not show this way; `draftsCover` names the kinds it covers. Dataverse returns a published form with its labels in your language only, so a draft that changes labels in other languages alone is not listed. `--all` can take several minutes in a large environment, longer than a request stays open, so it runs as a system job and `dv` checks every 5 seconds whether the job is done. Dataverse runs one customization at a time. While another one runs, such as a solution import or someone else's publish, `dv publish` waits and tries again for about 10 minutes before it gives up.
 
+### Plugins
+
+```powershell
+dv plugin deploy bin/Release/net462/Contoso.Plugins.dll --dry-run     # show the changes, make none
+dv plugin deploy bin/Release/net462/Contoso.Plugins.dll --solution contoso_core
+dv plugin deploy bin/Release/net462/Contoso.Plugins.dll --mode add    # delete nothing
+dv plugin list --assembly Contoso.Plugins
+```
+
+`dv plugin deploy` registers an assembly with the steps, images and custom APIs that its classes declare in code. It reads the formats of [Daxif](https://github.com/delegateas/Daxif) (`PluginProcessingStepConfigs`, `GetCustomAPIConfig`) and [XrmPluginCore](https://github.com/delegateas/XrmPluginCore). [XrmMockup](https://github.com/delegateas/XrmMockup) reads the same ones, so unit tests run the steps that `dv` deploys, and the plugin project needs no change.
+
+These declarations exist only in code. To read them, `dv` loads the assembly and creates an instance of each plugin class that has them, with your permissions; it never calls `Execute`. Deploy only assemblies you trust. The dependencies of the assembly must be in its folder, as a build leaves them.
+
+| `--mode` | Creates and changes | Deletes what the assembly no longer declares |
+|---|---|---|
+| `sync` (default) | yes | yes |
+| `add` | yes | no |
+| `delete` | no | yes; the assembly is not uploaded |
+
+- **One transaction.** `dv` first checks every step, message, table and user, then sends all writes as one change set. When one fails, Dataverse undoes all of them. Only a deployment with more than 1,000 writes is split, and `dv` says so.
+- **What identifies a step:** its class, message, table, stage and mode (synchronous or not). Changing one of them deletes the step and creates another; with `--mode add` the old one stays and both run.
+- **Recreated:** Dataverse does not allow every property of a custom API to change, for example its binding. `dv` then deletes the API and creates it again, in every mode but `delete`.
+- **Left alone:** steps and custom APIs that are managed, are not in the solution, or belong to a class that declares nothing in these formats, such as steps registered by hand. The result lists them under `kept`. When their class is gone from the assembly, the deployment fails before it changes anything, because Dataverse would refuse the assembly.
+- **Not supported yet:** plugin packages (assemblies with dependencies). An assembly that needs others has to be merged with them.
+
+`dv plugin` is based on the ideas of [XrmSync](https://github.com/context-and-oss/XrmSync) and Daxif; see [THIRD-PARTY-NOTICES.md](https://github.com/crm-guys/dataverse-cli/blob/main/THIRD-PARTY-NOTICES.md).
+
 ### Labels and languages
 
 Every option that takes a label (`--display-name`, `--plural-name`, `--description`, `--true-label`, `--false-label`, `--option`) takes all its languages in one value: the text in the default language first, then translations after `|` as `<lcid>=<text>`. A backslash escapes `|` and itself.
@@ -383,4 +410,4 @@ See [CONTRIBUTING.md](https://github.com/crm-guys/dataverse-cli/blob/main/CONTRI
 
 ## License
 
-[MIT](https://github.com/crm-guys/dataverse-cli/blob/main/LICENSE)
+[MIT](https://github.com/crm-guys/dataverse-cli/blob/main/LICENSE). Notices for the projects `dv` builds on are in [THIRD-PARTY-NOTICES.md](https://github.com/crm-guys/dataverse-cli/blob/main/THIRD-PARTY-NOTICES.md).

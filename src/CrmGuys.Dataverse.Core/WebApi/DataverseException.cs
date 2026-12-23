@@ -51,14 +51,28 @@ public sealed class DataverseException : Exception
 
     /// <summary>Creates the exception from an error answer, reading Dataverse's error code and message from its body.</summary>
     /// <param name="response">The answer, with a status that is not a success.</param>
+    /// <param name="changeSet">The operations of the change set that failed, or <see langword="null"/> for a single request.</param>
     /// <param name="cancellationToken">Cancels reading the body.</param>
     /// <returns>The exception.</returns>
-    internal static async Task<DataverseException> FromResponseAsync(HttpResponseMessage response, CancellationToken cancellationToken)
+    internal static async Task<DataverseException> FromResponseAsync(
+        HttpResponseMessage response,
+        IReadOnlyList<ChangeSetOperation>? changeSet,
+        CancellationToken cancellationToken)
     {
         var body = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+        var prefix = string.Empty;
+        if (changeSet is not null)
+        {
+            (body, var position) = ChangeSet.ReadError(body);
+            if (position is { } failed && failed >= 1 && failed <= changeSet.Count)
+            {
+                prefix = $"Could not {changeSet[failed - 1].Description}: ";
+            }
+        }
+
         if (TryReadError(body, out var code, out var message))
         {
-            return new DataverseException(response.StatusCode, code, message);
+            return new DataverseException(response.StatusCode, code, prefix + message);
         }
 
         var status = string.Create(CultureInfo.InvariantCulture, $"HTTP {(int)response.StatusCode} {response.ReasonPhrase}");

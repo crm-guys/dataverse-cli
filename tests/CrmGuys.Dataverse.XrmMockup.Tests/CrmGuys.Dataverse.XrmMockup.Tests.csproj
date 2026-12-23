@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="XrmMockup365" />
+    <PackageReference Include="xunit.v3" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../src/CrmGuys.Dataverse.Core/CrmGuys.Dataverse.Core.csproj" />
+    <ProjectReference Include="../Fixtures/CorePlugins/CorePlugins.csproj" />
+    <ProjectReference Include="../Fixtures/DaxifPlugins/DaxifPlugins.csproj" />
+  </ItemGroup>
+
+</Project>

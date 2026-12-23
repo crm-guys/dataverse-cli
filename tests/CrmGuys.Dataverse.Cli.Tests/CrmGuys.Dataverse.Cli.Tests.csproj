@@ -16,10 +16,18 @@
     <Compile Include="../CrmGuys.Dataverse.Core.Tests/Support/DraftResponses.cs" Link="Support/DraftResponses.cs" />
     <Compile Include="../CrmGuys.Dataverse.Core.Tests/Support/FakeHttpHandler.cs" Link="Support/FakeHttpHandler.cs" />
     <Compile Include="../CrmGuys.Dataverse.Core.Tests/Support/FakeIdentityPlatform.cs" Link="Support/FakeIdentityPlatform.cs" />
+    <Compile Include="../CrmGuys.Dataverse.Core.Tests/Support/Fixtures.cs" Link="Support/Fixtures.cs" />
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="../../src/CrmGuys.Dataverse.Cli/CrmGuys.Dataverse.Cli.csproj" />
+  </ItemGroup>
+
+  <!-- built for .NET Framework, as Dataverse gets them; the tests read the DLLs from the output folders -->
+  <ItemGroup>
+    <ProjectReference Include="../Fixtures/CorePlugins/CorePlugins.csproj;../Fixtures/DaxifPlugins/DaxifPlugins.csproj"
+      SetTargetFramework="TargetFramework=net462" ReferenceOutputAssembly="false" SkipGetTargetFrameworkProperties="true" />
+    <AssemblyMetadata Include="FixtureOutput" Value="$(MSBuildThisFileDirectory)../Fixtures/{0}/bin/$(Configuration)/net462/{0}.dll" />
   </ItemGroup>
 
 </Project>

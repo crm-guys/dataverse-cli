@@ -18,4 +18,11 @@
     <ProjectReference Include="../../src/CrmGuys.Dataverse.Core/CrmGuys.Dataverse.Core.csproj" />
   </ItemGroup>
 
+  <!-- built for .NET Framework, as Dataverse gets them; the tests read the DLLs from the output folders -->
+  <ItemGroup>
+    <ProjectReference Include="../Fixtures/CorePlugins/CorePlugins.csproj;../Fixtures/DaxifPlugins/DaxifPlugins.csproj"
+      SetTargetFramework="TargetFramework=net462" ReferenceOutputAssembly="false" SkipGetTargetFrameworkProperties="true" />
+    <AssemblyMetadata Include="FixtureOutput" Value="$(MSBuildThisFileDirectory)../Fixtures/{0}/bin/$(Configuration)/net462/{0}.dll" />
+  </ItemGroup>
+
 </Project>
