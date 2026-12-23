@@ -226,6 +226,27 @@ public sealed class DataverseClient
         using var response = await SendAsync(request, cancellationToken).ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// Runs several writes in one database transaction: either all of them are applied or none.
+    /// </summary>
+    /// <param name="operations">The writes, in order; at most <see cref="ChangeSet.MaxOperations"/>.</param>
+    /// <param name="cancellationToken">Cancels the request.</param>
+    /// <returns>A task that completes when every write is applied.</returns>
+    /// <exception cref="DataverseException">
+    /// A write failed and nothing was applied, or no answer came, in which case the writes may have been applied.
+    /// </exception>
+    internal async Task ExecuteChangeSetAsync(IReadOnlyList<ChangeSetOperation> operations, CancellationToken cancellationToken)
+    {
+        ArgumentOutOfRangeException.ThrowIfZero(operations.Count);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(operations.Count, ChangeSet.MaxOperations);
+        using var request = new HttpRequestMessage(HttpMethod.Post, Relative("$batch"))
+        {
+            Content = ChangeSet.CreateContent(operations, Connection.Environment.WebApiBase),
+        };
+        request.Options.Set(DataverseRequest.LongRunning, true);
+        using var response = await SendAsync(request, cancellationToken, operations).ConfigureAwait(false);
+    }
+
     private static void AddHeaders(HttpRequestMessage request, IReadOnlyDictionary<string, string>? headers)
     {
         foreach (var (name, value) in headers ?? new Dictionary<string, string>())
@@ -286,7 +307,10 @@ public sealed class DataverseClient
         return await SendAsync(request, cancellationToken).ConfigureAwait(false);
     }
 
-    private async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    private async Task<HttpResponseMessage> SendAsync(
+        HttpRequestMessage request,
+        CancellationToken cancellationToken,
+        IReadOnlyList<ChangeSetOperation>? changeSet = null)
     {
         request.Options.Set(DataverseRequest.Connection, Connection);
         request.Headers.Accept.Add(Json);
@@ -314,7 +338,7 @@ public sealed class DataverseClient
 
         using (response)
         {
-            throw await DataverseException.FromResponseAsync(response, cancellationToken).ConfigureAwait(false);
+            throw await DataverseException.FromResponseAsync(response, changeSet, cancellationToken).ConfigureAwait(false);
         }
     }
 

@@ -107,14 +107,19 @@ internal sealed class CommandContext
         DataverseClient client,
         Option<string?> solution,
         Option<int?> language,
-        CancellationToken cancellationToken)
-    {
-        var uniqueName = ParseResult.GetValue(solution) ?? target.Profile?.Profile.Solution?.UniqueName
+        CancellationToken cancellationToken) =>
+        SchemaContext.LoadAsync(client, RequireSolution(target, solution), ParseResult.GetValue(language) ?? target.Profile?.Profile.Language, cancellationToken);
+
+    /// <summary>Gets the solution named by <paramref name="solution"/>, or the profile's solution.</summary>
+    /// <param name="target">The target of the run.</param>
+    /// <param name="solution">The <c>--solution</c> option.</param>
+    /// <returns>The unique name of the solution.</returns>
+    /// <exception cref="InputException">Neither names a solution.</exception>
+    internal string RequireSolution(ConnectionTarget target, Option<string?> solution) =>
+        ParseResult.GetValue(solution) ?? target.Profile?.Profile.Solution?.UniqueName
             ?? throw new InputException(target.ProfileName is { } name
                 ? $"Profile '{name}' has no solution: pass --solution, or select one with 'dv solution select'."
                 : "Pass --solution: a run without a profile has no default solution.");
-        return SchemaContext.LoadAsync(client, uniqueName, ParseResult.GetValue(language) ?? target.Profile?.Profile.Language, cancellationToken);
-    }
 
     /// <summary>Writes the result of the command: JSON or text, depending on <c>--json</c>.</summary>
     /// <param name="document">The JSON result.</param>
