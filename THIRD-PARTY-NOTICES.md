@@ -8,9 +8,9 @@ Copyright (c) Microsoft Corporation. All rights reserved.
 
 The MIT license of `dv` does not cover these files. They are licensed under the [Microsoft Software License Terms for the Power Apps and Dynamics 365 SDKs](https://go.microsoft.com/fwlink/?linkid=2108407). By using or distributing `dv` with them, you agree to terms that protect them and Microsoft at least as much as those license terms do. `dv` does not come from Microsoft and is not endorsed by Microsoft.
 
-## Projects `dv plugin` is based on
+## Projects `dv plugin` and `CrmGuys.Dataverse.Plugins` are based on
 
-`dv plugin` follows the design of the projects below and reads the same registration formats. Parts of its code are based on theirs.
+`dv plugin` and the package `CrmGuys.Dataverse.Plugins` follow the design of the projects below and use the same registration formats. Parts of their code are based on theirs.
 
 ### XrmSync
 
@@ -19,6 +19,14 @@ https://github.com/context-and-oss/XrmSync
 MIT License
 
 Copyright (c) 2025-2026 Context& A/S
+
+### XrmPluginCore
+
+https://github.com/context-and-oss/XrmPluginCore
+
+MIT License
+
+Copyright (c) 2025 Context& A/S
 
 ### Daxif
 

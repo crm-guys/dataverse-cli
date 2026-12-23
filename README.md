@@ -246,6 +246,8 @@ dv plugin list --assembly Contoso.Plugins
 
 `dv plugin deploy` registers an assembly with the steps, images and custom APIs that its classes declare in code. It reads the formats of [Daxif](https://github.com/delegateas/Daxif) (`PluginProcessingStepConfigs`, `GetCustomAPIConfig`) and [XrmPluginCore](https://github.com/delegateas/XrmPluginCore). [XrmMockup](https://github.com/delegateas/XrmMockup) reads the same ones, so unit tests run the steps that `dv` deploys, and the plugin project needs no change.
 
+A new project gets a base class for plugins and custom APIs, and the enums for the registration, from the NuGet package [CrmGuys.Dataverse.Plugins](https://github.com/crm-guys/dataverse-cli/blob/main/src/CrmGuys.Dataverse.Plugins/README.md). Its README shows how to start a plugin project and how to merge the package into the plugin DLL, which Dataverse needs. The package is optional: every base class in one of the formats above works.
+
 These declarations exist only in code. To read them, `dv` loads the assembly and creates an instance of each plugin class that has them, with your permissions; it never calls `Execute`. Deploy only assemblies you trust. The dependencies of the assembly must be in its folder, as a build leaves them. The Dataverse SDK (`Microsoft.Xrm.Sdk.dll`, `Microsoft.Crm.Sdk.Proxy.dll`) can be missing there, for example after ILMerge or with `<Private>False</Private>`: `dv` then uses the copy it comes with.
 
 | `--mode` | Creates and changes | Deletes what the assembly no longer declares |

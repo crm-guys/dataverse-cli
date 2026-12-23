@@ -19,6 +19,8 @@ public sealed class RegistrationTests
     [Theory]
     [InlineData(typeof(DaxifPlugins.AccountPlugin), "DAXIF")]
     [InlineData(typeof(DaxifPlugins.AnyTablePlugin), "DAXIF")]
+    [InlineData(typeof(PackagePlugins.AccountPlugin), "DAXIF")]
+    [InlineData(typeof(PackagePlugins.MessagePlugin), "DAXIF")]
     [InlineData(typeof(CorePlugins.AccountPlugin), "XrmPluginCore")]
     public void Dv_reads_the_same_steps_as_XrmMockup(Type type, string strategy)
     {
@@ -31,6 +33,7 @@ public sealed class RegistrationTests
 
     [Theory]
     [InlineData(typeof(DaxifPlugins.dvtest_sum), "DAXIF")]
+    [InlineData(typeof(PackagePlugins.SumApi), "DAXIF")]
     [InlineData(typeof(CorePlugins.SumApi), "XrmPluginCore")]
     public void Dv_reads_the_same_custom_api_as_XrmMockup(Type type, string strategy)
     {

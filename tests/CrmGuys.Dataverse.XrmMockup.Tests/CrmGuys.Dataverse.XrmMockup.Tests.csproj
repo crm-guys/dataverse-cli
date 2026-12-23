@@ -17,6 +17,7 @@
     <ProjectReference Include="../../src/CrmGuys.Dataverse.Core/CrmGuys.Dataverse.Core.csproj" />
     <ProjectReference Include="../Fixtures/CorePlugins/CorePlugins.csproj" />
     <ProjectReference Include="../Fixtures/DaxifPlugins/DaxifPlugins.csproj" />
+    <ProjectReference Include="../Fixtures/PackagePlugins/PackagePlugins.csproj" />
   </ItemGroup>
 
 </Project>
