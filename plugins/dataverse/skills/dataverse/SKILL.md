@@ -100,6 +100,8 @@ A create command whose component exists already succeeds and changes nothing, ex
 
 Steps, images and custom APIs are declared in the plugin's code. Change them there and deploy again, never with `dv record`: the next deployment would undo it.
 
+A new plugin project takes its base class (`Plugin`, `CustomAPI`) and the registration enums from the NuGet package `CrmGuys.Dataverse.Plugins`; its README has the project file and the merge. Keep the base class a project has already. The package's DLL must be merged into the plugin DLL: otherwise the deployment succeeds and every plugin fails at run time. Deploy the merged DLL.
+
 `dv plugin deploy` deletes by default what the assembly no longer declares, without asking. Run it with `--dry-run --json` first, show the user every `delete` and `recreate` in `changes`, and deploy after they confirm. Report what `kept` lists: dv left it alone, and `reason` says why. dv runs code of the assembly to read it, so deploy only what was built from the user's own code.
 
 ### Publishing

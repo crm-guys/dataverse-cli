@@ -66,6 +66,41 @@ public sealed class PluginAssemblyReaderTests
     }
 
     [Fact]
+    public void Reads_steps_of_the_base_class_from_the_plugins_package()
+    {
+        var types = PluginAssemblyReader.Read(Fixtures.PathOf("PackagePlugins")).Types;
+
+        Assert.Equal(["PackagePlugins.AccountPlugin", "PackagePlugins.MessagePlugin", "PackagePlugins.SumApi"], types.Select(t => t.Name));
+        var update = Assert.Single(types[0].Steps);
+        Assert.Equal(("Update", "account", 40, true, 3), (update.Message, update.Table, update.Stage, update.IsAsync, update.Rank));
+        Assert.Equal(["name", "numberofemployees", "accountid", "fax"], update.FilterColumns);
+        Assert.Equal(new Guid("11111111-1111-1111-1111-111111111111"), update.RunAsUser);
+        Assert.Equal(
+            ["PreImage/PreImage/0/name", "After/AfterAlias/1/fax,name", "Both/Both/2/"],
+            update.Images.Select(i => $"{i.Name}/{i.Alias}/{i.Kind}/{string.Join(',', i.Columns)}"));
+        Assert.Equal(
+            [("Associate", null, 40), ("Create", "contact", 20), ("cts_Approve", "account", 10)],
+            types[1].Steps.Select(s => (s.Message, s.Table, s.Stage)));
+    }
+
+    [Fact]
+    public void Reads_a_custom_api_of_the_base_class_from_the_plugins_package()
+    {
+        var api = PluginAssemblyReader.Read(Fixtures.PathOf("PackagePlugins")).Types.Single(t => t.CustomApi is not null).CustomApi!;
+
+        Assert.Equal(("cts_sum", "Adds numbers", "prvReadAccount"), (api.UniqueName, api.Description, api.ExecutePrivilege));
+        Assert.Equal((1, "account", 1), (api.BindingType, api.BoundTable, api.AllowedStepType));
+        Assert.True(api is { IsFunction: true, IsPrivate: true, EnabledForWorkflow: true, IsCustomizable: true });
+        Assert.Equal(
+            [
+                new CustomApiParameter("Amount", "Amount", "Amount", null, 7, null, true, false),
+                new CustomApiParameter("Target2", "Target2", "Second", null, 5, "account", false, false),
+            ],
+            api.RequestParameters);
+        Assert.Equal(new CustomApiParameter("Result", "Result", "Result", null, 10, null, false, false), Assert.Single(api.ResponseProperties));
+    }
+
+    [Fact]
     public void Reads_steps_and_custom_apis_of_XrmPluginCore()
     {
         var assembly = PluginAssemblyReader.Read(Fixtures.PathOf("CorePlugins"));

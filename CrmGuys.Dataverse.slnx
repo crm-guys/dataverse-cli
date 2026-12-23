@@ -2,15 +2,18 @@
   <Folder Name="/src/">
     <Project Path="src/CrmGuys.Dataverse.Cli/CrmGuys.Dataverse.Cli.csproj" />
     <Project Path="src/CrmGuys.Dataverse.Core/CrmGuys.Dataverse.Core.csproj" />
+    <Project Path="src/CrmGuys.Dataverse.Plugins/CrmGuys.Dataverse.Plugins.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/CrmGuys.Dataverse.Cli.Tests/CrmGuys.Dataverse.Cli.Tests.csproj" />
     <Project Path="tests/CrmGuys.Dataverse.Core.Tests/CrmGuys.Dataverse.Core.Tests.csproj" />
+    <Project Path="tests/CrmGuys.Dataverse.Plugins.Tests/CrmGuys.Dataverse.Plugins.Tests.csproj" />
     <Project Path="tests/CrmGuys.Dataverse.XrmMockup.Tests/CrmGuys.Dataverse.XrmMockup.Tests.csproj" />
   </Folder>
   <Folder Name="/tests/Fixtures/">
     <Project Path="tests/Fixtures/CorePlugins/CorePlugins.csproj" />
     <Project Path="tests/Fixtures/DaxifPlugins/DaxifPlugins.csproj" />
+    <Project Path="tests/Fixtures/PackagePlugins/PackagePlugins.csproj" />
   </Folder>
   <Folder Name="/Solution Items/">
     <File Path="Directory.Build.props" />

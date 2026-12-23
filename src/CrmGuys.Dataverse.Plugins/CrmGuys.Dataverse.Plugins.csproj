@@ -1,0 +1,39 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <!-- net462 is what Dataverse runs, net10.0 is for unit tests with XrmMockup -->
+    <TargetFramework />
+    <TargetFrameworks>net462;net10.0</TargetFrameworks>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <!-- .NET Framework loads a signed plugin assembly only with signed references. The key gives the
+         assembly its identity and protects nothing, so it is public. -->
+    <SignAssembly>true</SignAssembly>
+    <AssemblyOriginatorKeyFile>CrmGuys.Dataverse.Plugins.snk</AssemblyOriginatorKeyFile>
+
+    <!-- CA1510: ArgumentNullException.ThrowIfNull does not exist in .NET Framework.
+         CA1720: the parameter types of custom APIs are named after .NET types. -->
+    <NoWarn>$(NoWarn);CA1510;CA1720</NoWarn>
+
+    <IsPackable>true</IsPackable>
+    <PackageId>CrmGuys.Dataverse.Plugins</PackageId>
+    <Description>Base classes and enums for Microsoft Dataverse plugins and custom APIs that declare their registration in code. dv plugin deploy, Daxif and XrmMockup read it.</Description>
+    <PackageTags>dataverse;power-platform;dynamics-365;plugin;custom-api</PackageTags>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="README.md" Pack="true" PackagePath="/" />
+    <None Include="../../THIRD-PARTY-NOTICES.md" Pack="true" PackagePath="/" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(TargetFramework)' == 'net462'">
+    <PackageReference Include="Microsoft.CrmSdk.CoreAssemblies" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(TargetFramework)' == 'net10.0'">
+    <PackageReference Include="Microsoft.PowerPlatform.Dataverse.Client" />
+    <!-- the client brings a version with known vulnerabilities -->
+    <PackageReference Include="System.Security.Cryptography.Xml" />
+  </ItemGroup>
+
+</Project>

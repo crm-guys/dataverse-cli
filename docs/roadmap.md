@@ -15,7 +15,7 @@ Ported code is reviewed and reworked as described below, never copied as is: nei
 - **Idempotent.** Deploying the same input twice changes nothing the second time. Deployment commands support `--dry-run`, which reports the changes without making them.
 - **Machine-readable.** Every command supports `--json`. Exit codes are reliable: zero means success, anything else means failure.
 - **Secure by default.** See [Authentication](#phase-2-authentication-done). No telemetry of any kind.
-- **Generic.** No defaults specific to one company or project: no hard-coded base classes, publisher prefixes or label languages.
+- **Generic.** No defaults specific to one company or project: no required base classes, publisher prefixes or label languages.
 - **Small scope.** `dv` covers what existing tools do not cover well and composes with `pac` for the rest. See [Out of scope](#out-of-scope).
 
 ## Phase 0: skeleton (done)
@@ -206,6 +206,13 @@ Built ahead of phase 3, after the example of XrmSync and Daxif instead of the de
 - An update of `sdkmessageprocessingstepimage` without its step fails with "An unexpected error occurred" (`0x80040216`), and so does a `PATCH` of `pluginassembly` with the `MSCRM.SolutionUniqueName` header; the assembly goes into the solution with `AddSolutionComponent`. For steps, custom APIs and their parameters, a `PATCH` with the header adds them to the solution.
 - Whether the assembly changed is decided by comparing `content`. `sourcehash` is empty unless the deploying tool writes it, and stays old when another tool updates the assembly; `dv` writes it for Daxif and XrmSync.
 - A custom API gets a step in stage 30 for its implementation, which cannot be deleted on its own; `dv` leaves stage 30 out.
+
+The NuGet package `CrmGuys.Dataverse.Plugins` has a base class for plugins, one for custom APIs and the registration enums, for projects that would otherwise copy them. It is built and released with `dv`, in the same version.
+
+- `dv` does not depend on it and reads it like any other class in Daxif's format. That format needs no shared assembly, so the package has no dependency but the Dataverse SDK, and one DLL to merge.
+- The names are those of Daxif's base class, so that projects with a copy of it change little more than their `using` lines.
+- No dependency injection, which would bring four more DLLs to merge. XrmPluginCore has it.
+- Daxif's format has no field for deleting the job of an asynchronous step after success, so the package has no setting for it.
 
 Still open:
 
