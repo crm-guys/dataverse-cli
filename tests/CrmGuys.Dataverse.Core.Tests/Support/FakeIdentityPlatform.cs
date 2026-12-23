@@ -25,7 +25,7 @@ public sealed class FakeIdentityPlatform : IIdentityPlatform
     /// <summary>Gets or sets what silent token requests throw instead of succeeding.</summary>
     public Exception? SilentFailure { get; set; }
 
-    /// <summary>Gets or sets what client secret token requests throw instead of succeeding.</summary>
+    /// <summary>Gets or sets what client secret and federated token requests throw instead of succeeding.</summary>
     public Exception? ClientFailure { get; set; }
 
     public List<InteractiveSignIn> SignIns { get; } = [];
@@ -33,6 +33,11 @@ public sealed class FakeIdentityPlatform : IIdentityPlatform
     public List<InteractiveSession> SilentRequests { get; } = [];
 
     public List<ClientSecretApp> ClientRequests { get; } = [];
+
+    public List<FederatedApp> FederatedRequests { get; } = [];
+
+    /// <summary>Gets the tokens of the other issuer that federated token requests presented.</summary>
+    public List<string> Assertions { get; } = [];
 
     public List<SignOut> SignOuts { get; } = [];
 
@@ -61,6 +66,14 @@ public sealed class FakeIdentityPlatform : IIdentityPlatform
         ClientRequests.Add(app);
         RequestedScopes.AddRange(scopes);
         return ClientFailure is { } failure ? Task.FromException<AccessToken>(failure) : Task.FromResult(Token());
+    }
+
+    public async Task<AccessToken> AcquireTokenForFederatedAppAsync(FederatedApp app, IReadOnlyList<string> scopes, CancellationToken cancellationToken)
+    {
+        FederatedRequests.Add(app);
+        RequestedScopes.AddRange(scopes);
+        Assertions.Add(await app.RequestAssertion(cancellationToken));
+        return ClientFailure is { } failure ? throw failure : Token();
     }
 
     public Task SignOutAsync(CachedApp app, string? homeAccountId, CancellationToken cancellationToken)

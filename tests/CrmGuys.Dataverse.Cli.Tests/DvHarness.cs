@@ -45,6 +45,7 @@ internal sealed class DvHarness : IDisposable
             s.AddSingleton<IIdentityPlatform>(Identity);
             s.AddSingleton<IPrompter>(Prompter);
             s.AddHttpClient(DataverseClientFactory.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => Http);
+            s.AddHttpClient(ServiceConnectionTokens.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => Http);
             s.AddHttpClient(TenantDiscovery.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => Http);
         });
         using var output = new StringWriter();

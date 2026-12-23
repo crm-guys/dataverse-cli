@@ -221,7 +221,7 @@ Still open:
 
 ## Later
 
-- **More sign-in options:** workload identity federation for Azure DevOps service connections and GitHub Actions (no secret to rotate), certificates, managed identity, and device code for sessions without a browser.
+- **More sign-in options:** workload identity federation for GitHub Actions (no secret to rotate; Azure DevOps service connections work already), certificates, managed identity, and device code for sessions without a browser.
 - **Publisher verification** of `dv`'s app registration, which removes the "unverified" label from the approval prompt.
 - Self-contained single-file executables on GitHub Releases for machines without the .NET SDK.
 

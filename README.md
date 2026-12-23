@@ -107,13 +107,14 @@ A profile named by one of these that does not exist is an error; `dv` does not f
 
 ### Authentication
 
-Every profile signs in one of three ways, recorded in the profile by `dv auth login`. `dv` never picks the mode on its own.
+Every profile signs in one of the first three ways, recorded in the profile by `dv auth login`. The fourth is for Azure DevOps pipelines and needs no profile (see [Pipelines](#pipelines)). `dv` never picks the mode on its own.
 
 | Mode | For | Who acts in Dataverse | Tokens |
 |---|---|---|---|
 | Interactive | People on a workstation | You, with your own security roles | MSAL's encrypted token cache, one per profile |
 | Broker | People on Windows, where the tenant requires a compliant device | You, with your own security roles | Kept by Windows, bound to the device; MSAL's encrypted cache keeps only the account |
 | Client secret | Pipelines | An app registration, as a Dataverse application user | Memory only |
+| Service connection | Azure DevOps pipelines, without a secret | The app registration of the service connection, as a Dataverse application user | Memory only |
 
 ```powershell
 dv auth login --client-id sdk-sample   # sign the profile in through the browser
@@ -146,7 +147,7 @@ Tokens are cached by MSAL in its encrypted cache: with DPAPI on Windows, in the 
 dv auth login --mode broker --client-id <app-client-id>
 ```
 
-The app registration needs the redirect URI `ms-appx-web://microsoft.aad.brokerplugin/<client-id>` under *Mobile and desktop applications*; `sdk-sample` has it. Without it, Entra refuses with AADSTS50011 and `dv` names the URI to add. Windows keeps the tokens, bound to the device; the profile's encrypted cache keeps only the account, so `--allow-unencrypted-token-cache` does not apply. `dv auth logout` signs the account out of the app in Windows, but your Windows sign-in stays, so the next login may not ask for a password. The broker needs a signed-in Windows session: pipelines keep using client secret sign-in.
+The app registration needs the redirect URI `ms-appx-web://microsoft.aad.brokerplugin/<client-id>` under *Mobile and desktop applications*; `sdk-sample` has it. Without it, Entra refuses with AADSTS50011 and `dv` names the URI to add. Windows keeps the tokens, bound to the device; the profile's encrypted cache keeps only the account, so `--allow-unencrypted-token-cache` does not apply. `dv auth logout` signs the account out of the app in Windows, but your Windows sign-in stays, so the next login may not ask for a password. The broker needs a signed-in Windows session: pipelines sign in with a client secret or a service connection.
 
 **Client secret sign-in** uses your own app registration, set up as an application user in the environment. `dv` reads the secret only from the environment variable `DV_CLIENT_SECRET` and never stores it; there is no command-line option for it, because command lines end up in logs. `sdk-sample` is refused: a client secret belongs to your app.
 
@@ -157,18 +158,48 @@ dv auth login --mode client-secret --client-id <app-client-id>
 
 ### Pipelines
 
-A pipeline needs no profile. These environment variables configure a run completely; set `DV_CLIENT_SECRET` from the pipeline's secret store:
+A pipeline needs no profile. These environment variables configure a run completely:
 
 | Variable | Value |
 |---|---|
 | `DV_ENVIRONMENT_URL` | The environment URL, for example `https://contoso.crm4.dynamics.com` |
 | `DV_TENANT_ID` | The tenant ID of the environment |
 | `DV_CLIENT_ID` | The client ID of your app registration |
-| `DV_CLIENT_SECRET` | Its client secret |
+| `DV_CLIENT_SECRET` | Its client secret, from the pipeline's secret store |
+| `DV_SERVICE_CONNECTION_ID` | In Azure DevOps, instead of `DV_CLIENT_SECRET`: the ID of a service connection |
 
 Commands that create tables, columns or choices need `--solution` in such a run, because there is no profile to take the solution from.
 
 `DV_ENVIRONMENT_URL` switches the run to these variables. It wins over a `.dvprofile` file and the default profile, so a `.dvprofile` committed for developers does not get in the pipeline's way. Selecting a profile with `--profile` or `DV_PROFILE` as well is an error. When a variable is missing or invalid, every command fails with exit code 2 and names it. Check the configuration with `dv auth status`, which gets a token without changing anything.
+
+#### Azure DevOps without a secret
+
+With a service connection that uses workload identity federation, there is no secret to store. Azure DevOps issues a short-lived token for the run, and Entra exchanges it for an access token of the app registration:
+
+```yaml
+- script: dotnet dv plugin deploy MyPlugins.dll --solution MySolution
+  env:
+    DV_ENVIRONMENT_URL: https://contoso.crm4.dynamics.com
+    DV_TENANT_ID: <tenant ID>
+    DV_CLIENT_ID: <client ID of the service connection's app registration>
+    DV_SERVICE_CONNECTION_ID: <ID of the service connection>
+    SYSTEM_ACCESSTOKEN: $(System.AccessToken)
+
+# Azure DevOps issues the token only if a task in the same stage names the service connection
+- task: PowerPlatformToolInstaller@2
+- task: PowerPlatformWhoAmi@2
+  inputs:
+    authenticationType: PowerPlatformSPN
+    PowerPlatformSPN: <name of the service connection>
+```
+
+- `DV_SERVICE_CONNECTION_ID` is the ID, not the name: the `resourceId` in the address of the service connection's page in the project settings.
+- `SYSTEM_ACCESSTOKEN` has to be mapped as shown, because Azure DevOps does not pass it to scripts by itself. It sets `SYSTEM_OIDCREQUESTURI`, the address `dv` requests the token from, on its own.
+- A task in the same stage has to reference the service connection by name; the ID in `DV_SERVICE_CONNECTION_ID` is not enough. The task may come after `dv`. Any task that takes the service connection will do; if the pipeline has one already, the two tasks above are not needed. Without the reference, Azure DevOps answers HTTP 400, "There is no explicit reference to service connection".
+- The pipeline needs permission to use the service connection: *Security > Pipeline permissions* on the service connection.
+- The app registration must be an application user in the environment, as with a client secret.
+
+Setting both `DV_CLIENT_SECRET` and `DV_SERVICE_CONNECTION_ID` is an error. When signing in fails, the message says whether Azure DevOps refused the token (wrong ID, missing permission or missing reference) or Entra did (no matching federated credential).
 
 ### Publishers and solutions
 

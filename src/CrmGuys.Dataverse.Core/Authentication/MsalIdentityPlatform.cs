@@ -22,6 +22,7 @@ internal sealed class MsalIdentityPlatform : IIdentityPlatform
 
     private readonly ConcurrentDictionary<CachedApp, Lazy<Task<IPublicClientApplication>>> _publicApps = new();
     private readonly ConditionalWeakTable<ClientSecretApp, IConfidentialClientApplication> _confidentialApps = [];
+    private readonly ConditionalWeakTable<FederatedApp, IConfidentialClientApplication> _federatedApps = [];
 
     /// <inheritdoc/>
     public bool SupportsBroker => OperatingSystem.IsWindows();
@@ -68,6 +69,18 @@ internal sealed class MsalIdentityPlatform : IIdentityPlatform
         ArgumentNullException.ThrowIfNull(app);
         var client = _confidentialApps.GetValue(app, a => ConfidentialClientApplicationBuilder.Create(a.ClientId.ToString())
             .WithClientSecret(a.Secret)
+            .WithAuthority(AzureCloudInstance.AzurePublic, a.TenantId)
+            .Build());
+        var result = await client.AcquireTokenForClient(scopes).ExecuteAsync(cancellationToken).ConfigureAwait(false);
+        return new AccessToken(result.AccessToken, result.ExpiresOn);
+    }
+
+    /// <inheritdoc/>
+    public async Task<AccessToken> AcquireTokenForFederatedAppAsync(FederatedApp app, IReadOnlyList<string> scopes, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(app);
+        var client = _federatedApps.GetValue(app, a => ConfidentialClientApplicationBuilder.Create(a.ClientId.ToString())
+            .WithClientAssertion(a.RequestAssertion)
             .WithAuthority(AzureCloudInstance.AzurePublic, a.TenantId)
             .Build());
         var result = await client.AcquireTokenForClient(scopes).ExecuteAsync(cancellationToken).ConfigureAwait(false);

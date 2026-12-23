@@ -12,6 +12,7 @@ internal static class AuthCommands
     private const string InteractiveMode = "interactive";
     private const string BrokerMode = "broker";
     private const string ClientSecretMode = "client-secret";
+    private const string ServiceConnectionMode = "service-connection";
 
     /// <summary>Creates <c>dv auth</c> with its subcommands.</summary>
     /// <param name="globals">The global options.</param>
@@ -170,7 +171,7 @@ internal static class AuthCommands
                         output.WriteLine($"Sign-in:      {auth.Mode}");
                         output.WriteLine($"App:          {auth.App}");
                         output.WriteLine($"Tenant:       {auth.TenantId}");
-                        if (auth.Mode != ClientSecretMode)
+                        if (auth.Mode is InteractiveMode or BrokerMode)
                         {
                             output.WriteLine($"Account:      {auth.Account ?? "(signed out)"}");
                             output.WriteLine($"Token cache:  {TokenCache(auth)}");
@@ -189,7 +190,7 @@ internal static class AuthCommands
         {
             throw new InputException(
                 $"{EnvironmentVariables.EnvironmentUrl} configures this run without a profile, which needs no login: "
-                + "it signs in with the client secret on every run. Check it with 'dv auth status'.");
+                + "it signs in with the client secret or service connection on every run. Check it with 'dv auth status'.");
         }
 
         return context.RequireProfile().Profile;
@@ -208,6 +209,7 @@ internal static class AuthCommands
         AuthMode.Interactive => InteractiveMode,
         AuthMode.Broker => BrokerMode,
         AuthMode.ClientSecret => ClientSecretMode,
+        AuthMode.ServiceConnection => ServiceConnectionMode,
         _ => null,
     };
 
@@ -232,7 +234,7 @@ internal static class AuthCommands
     }
 
     /// <summary>How a run signs in, as <c>dv auth</c> reports it.</summary>
-    /// <param name="Mode">The mode: <c>interactive</c>, <c>broker</c> or <c>client-secret</c>.</param>
+    /// <param name="Mode">The mode: <c>interactive</c>, <c>broker</c>, <c>client-secret</c> or <c>service-connection</c>.</param>
     /// <param name="ClientId">The client ID of the app.</param>
     /// <param name="ClientAlias">The alias of the client ID, if it has one.</param>
     /// <param name="TenantId">The tenant.</param>

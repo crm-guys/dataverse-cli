@@ -14,6 +14,9 @@ internal static partial class AuthFailures
     // Conditional Access requires a compliant device (53000) or a domain-joined device (53001)
     private static readonly HashSet<string> ManagedDeviceCodes = ["AADSTS53000", "AADSTS53001"];
 
+    // no federated credential matches the token (70021), its issuer (700211), audience (700212) or subject (700213)
+    private static readonly HashSet<string> FederatedCredentialCodes = ["AADSTS70021", "AADSTS700211", "AADSTS700212", "AADSTS700213"];
+
     // the redirect URI does not match the app registration's
     private const string RedirectUriMismatch = "AADSTS50011";
 
@@ -39,6 +42,12 @@ internal static partial class AuthFailures
                 AuthenticationFailure.Failed,
                 $"The app {clientId} is not set up for the Windows sign-in broker: its app registration needs the redirect URI "
                     + $"ms-appx-web://microsoft.aad.brokerplugin/{clientId} under 'Mobile and desktop applications' ({code}).",
+                exception)
+            { ProfileName = profileName, EntraErrorCode = code },
+            MsalException when code is not null && FederatedCredentialCodes.Contains(code) => new(
+                AuthenticationFailure.Failed,
+                $"Entra did not accept the token of the service connection: the app {clientId} in tenant {tenantId} has no matching federated credential. "
+                    + $"Check that {EnvironmentVariables.ClientId} is the app registration of the service connection. {FirstLine(exception.Message)}",
                 exception)
             { ProfileName = profileName, EntraErrorCode = code },
             MsalCachePersistenceException => new(

@@ -97,6 +97,51 @@ public sealed class ConnectionTargetResolverTests : IDisposable
         Assert.Equal([name], ex.Variables);
     }
 
+    [Fact]
+    public void A_service_connection_replaces_the_client_secret()
+    {
+        SetServiceConnection();
+
+        Assert.Equal(new ProfileAuth(AuthMode.ServiceConnection, new Guid(OwnApp), new Guid(Tenant)), Resolve()?.Auth);
+    }
+
+    [Fact]
+    public void A_service_connection_and_a_client_secret_are_a_conflict()
+    {
+        SetServiceConnection();
+        _variables["DV_CLIENT_SECRET"] = "not-a-real-secret";
+
+        var ex = Assert.Throws<ConfigurationException>(() => Resolve());
+
+        Assert.Equal(["DV_CLIENT_SECRET", "DV_SERVICE_CONNECTION_ID"], ex.Variables);
+    }
+
+    [Theory]
+    [InlineData("SYSTEM_ACCESSTOKEN", "SYSTEM_ACCESSTOKEN: $(System.AccessToken)")]
+    [InlineData("SYSTEM_OIDCREQUESTURI", "SYSTEM_OIDCREQUESTURI: $(System.OidcRequestUri)")]
+    public void A_missing_pipeline_variable_is_named_with_its_mapping(string name, string mapping)
+    {
+        SetServiceConnection();
+        _variables.Remove(name);
+
+        var ex = Assert.Throws<ConfigurationException>(() => Resolve());
+
+        Assert.Equal([name], ex.Variables);
+        Assert.EndsWith(mapping, ex.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("DV_SERVICE_CONNECTION_ID", "my-connection")]
+    [InlineData("SYSTEM_OIDCREQUESTURI", "http://dev.azure.com/contoso")]
+    [InlineData("SYSTEM_OIDCREQUESTURI", "$(System.OidcRequestUri)")]
+    public void An_invalid_service_connection_variable_is_named(string name, string value)
+    {
+        SetServiceConnection();
+        _variables[name] = value;
+
+        Assert.Equal([name], Assert.Throws<ConfigurationException>(() => Resolve()).Variables);
+    }
+
     [Theory]
     [InlineData("dev", null)]
     [InlineData(null, "dev")]
@@ -107,6 +152,15 @@ public sealed class ConnectionTargetResolverTests : IDisposable
         var ex = Assert.Throws<ConfigurationException>(() => Resolve(option, dvProfile));
 
         Assert.Equal(["DV_ENVIRONMENT_URL"], ex.Variables);
+    }
+
+    private void SetServiceConnection()
+    {
+        SetAll();
+        _variables.Remove("DV_CLIENT_SECRET");
+        _variables["DV_SERVICE_CONNECTION_ID"] = "66666666-6666-6666-6666-666666666666";
+        _variables["SYSTEM_ACCESSTOKEN"] = "job-token";
+        _variables["SYSTEM_OIDCREQUESTURI"] = "https://dev.azure.com/contoso/_apis/distributedtask/oidctoken";
     }
 
     private void SetAll()

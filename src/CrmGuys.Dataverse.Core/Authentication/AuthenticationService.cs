@@ -8,29 +8,39 @@ namespace CrmGuys.Dataverse.Core.Authentication;
 /// connects with. Sign-in through the browser keeps tokens in one persistent cache per profile;
 /// sign-in through the Windows sign-in broker keeps only the account in a second one and leaves the
 /// tokens to Windows. Client secret sign-in keeps tokens in memory and reads the secret from
-/// <c>DV_CLIENT_SECRET</c> only.
+/// <c>DV_CLIENT_SECRET</c> only. Sign-in with an Azure DevOps service connection keeps tokens in
+/// memory as well.
 /// </summary>
 public sealed class AuthenticationService
 {
     private readonly ProfileStore _store;
     private readonly IIdentityPlatform _platform;
     private readonly TenantDiscovery _discovery;
+    private readonly ServiceConnectionTokens _serviceConnectionTokens;
     private readonly EnvironmentVariables _variables;
 
     /// <summary>Creates the service.</summary>
     /// <param name="store">The profiles that record how they sign in.</param>
     /// <param name="platform">Signs in and issues tokens.</param>
     /// <param name="discovery">Finds the tenant of an environment.</param>
-    /// <param name="variables">The environment variables of the run, for the client secret.</param>
-    public AuthenticationService(ProfileStore store, IIdentityPlatform platform, TenantDiscovery discovery, EnvironmentVariables variables)
+    /// <param name="serviceConnectionTokens">Requests tokens from Azure DevOps.</param>
+    /// <param name="variables">The environment variables of the run, for the client secret or the service connection.</param>
+    public AuthenticationService(
+        ProfileStore store,
+        IIdentityPlatform platform,
+        TenantDiscovery discovery,
+        ServiceConnectionTokens serviceConnectionTokens,
+        EnvironmentVariables variables)
     {
         ArgumentNullException.ThrowIfNull(store);
         ArgumentNullException.ThrowIfNull(platform);
         ArgumentNullException.ThrowIfNull(discovery);
+        ArgumentNullException.ThrowIfNull(serviceConnectionTokens);
         ArgumentNullException.ThrowIfNull(variables);
         _store = store;
         _platform = platform;
         _discovery = discovery;
+        _serviceConnectionTokens = serviceConnectionTokens;
         _variables = variables;
     }
 
@@ -215,7 +225,7 @@ public sealed class AuthenticationService
     /// <param name="target">The target of the run.</param>
     /// <param name="cancellationToken">Cancels the check.</param>
     /// <returns>The status.</returns>
-    /// <exception cref="ConfigurationException">A client secret run has no <c>DV_CLIENT_SECRET</c>.</exception>
+    /// <exception cref="ConfigurationException">The variables of a client secret or service connection run are missing or invalid.</exception>
     public async Task<AuthStatus> GetStatusAsync(ConnectionTarget target, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(target);
@@ -235,7 +245,7 @@ public sealed class AuthenticationService
     /// <param name="target">The target of the run.</param>
     /// <returns>The credential; its errors are <see cref="AuthenticationException"/>.</returns>
     /// <exception cref="AuthenticationException">The profile has not signed in, or has signed out.</exception>
-    /// <exception cref="ConfigurationException">A client secret run has no <c>DV_CLIENT_SECRET</c>.</exception>
+    /// <exception cref="ConfigurationException">The variables of a client secret or service connection run are missing or invalid.</exception>
     public TokenCredential CreateCredential(ConnectionTarget target)
     {
         ArgumentNullException.ThrowIfNull(target);
@@ -254,6 +264,15 @@ public sealed class AuthenticationService
                     session.App.UsesBroker);
             case AuthMode.ClientSecret:
                 return Credential(new ClientSecretApp(auth.ClientId, auth.TenantId, RequireSecret()), target.ProfileName);
+            case AuthMode.ServiceConnection:
+                var connection = ServiceConnection.FromVariables(_variables);
+                var app = new FederatedApp(auth.ClientId, auth.TenantId, ct => _serviceConnectionTokens.RequestAsync(connection, ct));
+                return new PlatformCredential(
+                    (scopes, cancellationToken) => _platform.AcquireTokenForFederatedAppAsync(app, scopes, cancellationToken),
+                    auth.ClientId,
+                    auth.TenantId,
+                    target.ProfileName,
+                    broker: false);
             default:
                 throw new ArgumentOutOfRangeException(nameof(target), auth.Mode, "Unknown sign-in mode.");
         }
