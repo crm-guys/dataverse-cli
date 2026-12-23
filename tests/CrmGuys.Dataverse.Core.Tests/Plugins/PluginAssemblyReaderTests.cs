@@ -1,3 +1,6 @@
+using System.Reflection;
+using System.Reflection.Metadata;
+using System.Reflection.PortableExecutable;
 using CrmGuys.Dataverse.Core.Plugins;
 using CrmGuys.Dataverse.Core.Tests.Support;
 
@@ -93,16 +96,69 @@ public sealed class PluginAssemblyReaderTests
         Assert.False(File.Exists(copy));
     }
 
+    [Theory]
+    [InlineData("DaxifPlugins")]
+    [InlineData("CorePlugins")]
+    public void Reads_the_same_registrations_without_the_sdk_in_the_folder(string fixture)
+    {
+        var original = Fixtures.PathOf(fixture);
+        using var temp = new TempDirectory();
+        foreach (var file in Directory.GetFiles(Path.GetDirectoryName(original)!, "*.dll")
+            .Where(f => Path.GetFileName(f) is not ("Microsoft.Xrm.Sdk.dll" or "Microsoft.Crm.Sdk.Proxy.dll")))
+        {
+            File.Copy(file, temp.Combine(Path.GetFileName(file)));
+        }
+
+        var types = PluginAssemblyReader.Read(temp.Combine(fixture + ".dll")).Types;
+
+        Assert.NotEmpty(types);
+        Assert.Equivalent(PluginAssemblyReader.Read(original).Types, types, strict: true);
+    }
+
+    [Theory]
+    [InlineData("Microsoft.Xrm.Sdk")]
+    [InlineData("Microsoft.Crm.Sdk.Proxy")]
+    public void An_sdk_in_the_folder_wins_over_the_one_of_dv(string name)
+    {
+        using var temp = new TempDirectory();
+        var content = File.ReadAllBytes(Path.Combine(Path.GetDirectoryName(Fixtures.PathOf("DaxifPlugins"))!, name + ".dll"));
+        File.WriteAllBytes(temp.Combine(name + ".dll"), content);
+
+        Assert.Equal(ModuleId(content), LoadFrom(temp.Path, name));
+        File.Delete(temp.Combine(name + ".dll"));
+        Assert.Equal(ModuleId(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "sdk", name + ".dll"))), LoadFrom(temp.Path, name));
+    }
+
+    private static Guid LoadFrom(string folder, string name)
+    {
+        var context = new PluginLoadContext(folder);
+        try
+        {
+            return context.LoadFromAssemblyName(new AssemblyName(name)).ManifestModule.ModuleVersionId;
+        }
+        finally
+        {
+            context.Unload();
+        }
+    }
+
+    private static Guid ModuleId(byte[] content)
+    {
+        using var file = new PEReader(new MemoryStream(content));
+        var reader = file.GetMetadataReader();
+        return reader.GetGuid(reader.GetModuleDefinition().Mvid);
+    }
+
     [Fact]
     public void A_missing_dependency_is_an_error_instead_of_a_missing_registration()
     {
         using var temp = new TempDirectory();
-        var copy = temp.Combine("DaxifPlugins.dll");
-        File.Copy(Fixtures.PathOf("DaxifPlugins"), copy);
+        var copy = temp.Combine("CorePlugins.dll");
+        File.Copy(Fixtures.PathOf("CorePlugins"), copy);
 
         var error = Assert.Throws<InputException>(() => PluginAssemblyReader.Read(copy));
 
-        Assert.Contains("Microsoft.Xrm.Sdk", error.Message, StringComparison.Ordinal);
+        Assert.Contains("XrmPluginCore", error.Message, StringComparison.Ordinal);
     }
 
     [Fact]

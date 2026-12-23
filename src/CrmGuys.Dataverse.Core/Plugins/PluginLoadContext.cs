@@ -5,11 +5,13 @@ namespace CrmGuys.Dataverse.Core.Plugins;
 
 /// <summary>
 /// Loads a plugin assembly with the dependencies next to it, apart from dv's own assemblies.
+/// When the Dataverse SDK is not next to it, the copy that comes with dv is used.
 /// Files are read into memory, so a build can overwrite them while dv runs.
 /// </summary>
 internal sealed class PluginLoadContext(string folder) : AssemblyLoadContext("plugin", isCollectible: true)
 {
     private static readonly string FrameworkFolder = Path.GetDirectoryName(typeof(object).Assembly.Location)!;
+    private static readonly string SdkFolder = Path.Combine(AppContext.BaseDirectory, "sdk");
 
     /// <summary>Loads an assembly from its bytes.</summary>
     /// <param name="content">The bytes of the file.</param>
@@ -30,6 +32,11 @@ internal sealed class PluginLoadContext(string folder) : AssemblyLoadContext("pl
         }
 
         var path = Path.Combine(folder, assemblyName.Name + ".dll");
+        if (!File.Exists(path) && assemblyName.Name is "Microsoft.Xrm.Sdk" or "Microsoft.Crm.Sdk.Proxy")
+        {
+            path = Path.Combine(SdkFolder, assemblyName.Name + ".dll");
+        }
+
         return File.Exists(path) ? Load(File.ReadAllBytes(path)) : null;
     }
 }

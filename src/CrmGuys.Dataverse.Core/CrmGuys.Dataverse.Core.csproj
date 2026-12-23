@@ -8,6 +8,15 @@
     <PackageReference Include="Microsoft.Identity.Client.Extensions.Msal" />
   </ItemGroup>
 
+  <!-- the Dataverse SDK for plugin assemblies that come without it. A folder of its own keeps it out of
+       dv's own assemblies, and PackageDownload leaves out the packages it depends on. -->
+  <ItemGroup>
+    <SdkPackage Include="@(PackageVersion->WithMetadataValue('Identity', 'Microsoft.PowerPlatform.Dataverse.Client'))" />
+    <PackageDownload Include="@(SdkPackage)" Version="[%(Version)]" />
+    <None Include="@(SdkPackage->'$(NuGetPackageRoot)microsoft.powerplatform.dataverse.client/%(Version)/lib/net10.0/Microsoft.Xrm.Sdk.dll');@(SdkPackage->'$(NuGetPackageRoot)microsoft.powerplatform.dataverse.client/%(Version)/lib/net10.0/Microsoft.Crm.Sdk.Proxy.dll')"
+      Link="sdk/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" Visible="false" />
+  </ItemGroup>
+
   <ItemGroup>
     <InternalsVisibleTo Include="CrmGuys.Dataverse.Core.Tests" />
   </ItemGroup>

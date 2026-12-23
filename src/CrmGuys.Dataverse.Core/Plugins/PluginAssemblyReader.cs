@@ -130,7 +130,7 @@ public static class PluginAssemblyReader
             return reasons.Count == 0
                 ? [.. ex.Types.OfType<Type>()]
                 : throw new InputException(
-                    $"Cannot load every class of the assembly. Its dependencies must be in the same folder.\n  {string.Join("\n  ", reasons)}",
+                    $"Cannot load every class of the assembly. Its dependencies, apart from the Dataverse SDK, must be in the same folder.\n  {string.Join("\n  ", reasons)}",
                     ex);
         }
     }
