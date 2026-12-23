@@ -19,10 +19,10 @@ Settle this once per session, before the first `dv` command. You install `dv` yo
 
 1. **Pinned in the project:** the repository has `.config/dotnet-tools.json` listing `crmguys.dataverse.cli`. Run `dotnet tool restore` and invoke `dotnet dv` everywhere this skill says `dv`. The project chose that version: leave it as it is.
 2. **Global:** otherwise run `dv --version`.
-   - Not found: run `dotnet --list-sdks`. Without any SDK, the user installs the .NET 10 SDK (https://dot.net/download), then you continue. With one, install `dv` with `dotnet tool install --global CrmGuys.Dataverse.Cli --prerelease`.
-   - Found: update it with `dotnet tool update --global CrmGuys.Dataverse.Cli --prerelease`. This skill follows the latest `dv`, so an older global install lacks commands it describes.
+   - Not found: run `dotnet --list-sdks`. Without any SDK, the user installs the .NET 10 SDK (https://dot.net/download), then you continue. With one, install `dv` with `dotnet tool install --global CrmGuys.Dataverse.Cli`.
+   - Found: update it with `dotnet tool update --global CrmGuys.Dataverse.Cli`. This skill follows the latest `dv`, so an older global install lacks commands it describes.
    - A shell started before the install may not find `dv` yet: call it by path, `~/.dotnet/tools/dv` (on Windows `%USERPROFILE%\.dotnet\tools\dv.exe`).
-3. `dv` is an early preview: options change between releases. When this skill names an option that `--help` of the installed version does not list, the installed version wins.
+3. Before 1.0, options change between releases. When this skill names an option that `--help` of the installed version does not list, the installed version wins.
 
 Pass `--json` whenever you read the output. Standard output then holds exactly one JSON document, the result or `{"error": {"kind": ...}}`; messages go to standard error.
 
