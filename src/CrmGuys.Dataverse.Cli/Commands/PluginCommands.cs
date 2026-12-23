@@ -21,7 +21,7 @@ internal static class PluginCommands
     {
         var path = new Argument<string>("assembly")
         {
-            Description = "The path of the plugin DLL in the build output, with its dependencies in the same folder.",
+            Description = "The path of the plugin DLL in the build output, with its dependencies in the same folder. The Dataverse SDK can be missing there.",
         };
         var solution = new Option<string?>("--solution")
         {

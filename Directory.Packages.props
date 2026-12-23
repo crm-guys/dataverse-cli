@@ -20,7 +20,7 @@
     <PackageVersion Include="xunit.v3" Version="4.0.4" />
   </ItemGroup>
 
-  <!-- what the plugin fixtures are built with -->
+  <!-- what the plugin fixtures are built with; dv also ships the SDK DLLs of the Dataverse client -->
   <ItemGroup>
     <PackageVersion Include="Microsoft.CrmSdk.CoreAssemblies" Version="9.0.2.60" />
     <PackageVersion Include="Microsoft.PowerPlatform.Dataverse.Client" Version="1.2.27" />
