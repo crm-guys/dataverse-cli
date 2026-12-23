@@ -48,7 +48,7 @@ In a project or pipeline, pin the version in a local tool manifest so every run 
 
 ```powershell
 dotnet new tool-manifest
-dotnet tool install CrmGuys.Dataverse.Cli --version 0.1.1
+dotnet tool install CrmGuys.Dataverse.Cli --version 0.2.0
 ```
 
 Commit `.config/dotnet-tools.json`. A pipeline then restores the pinned version before using it:
