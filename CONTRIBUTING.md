@@ -24,6 +24,15 @@ dotnet build
 dotnet test
 ```
 
+`dv typescript generate` writes some files into projects as they are: XrmQuery and the types of the Client API, in `typescript/lib` and `typescript/types`. They are part of the repository, so building `dv` needs no Node. After a change in the folder `typescript`, build and test them with Node 22 or later, and commit what changed; CI checks that they are up to date:
+
+```powershell
+cd typescript
+npm ci
+npm run build
+npm test
+```
+
 Run the tool from source:
 
 ```powershell
@@ -32,7 +41,7 @@ dotnet run --project src/CrmGuys.Dataverse.Cli -- --help
 
 ## Code conventions
 
-- **Layout:** `src/CrmGuys.Dataverse.Core` holds Dataverse logic (authentication, Web API access, deployment). `src/CrmGuys.Dataverse.Cli` holds commands, which parse options, call Core and format output. Commands contain no Dataverse logic of their own. `src/CrmGuys.Dataverse.Plugins` is a separate NuGet package with base classes for plugin projects; `dv` does not use it.
+- **Layout:** `src/CrmGuys.Dataverse.Core` holds Dataverse logic (authentication, Web API access, deployment). `src/CrmGuys.Dataverse.Cli` holds commands, which parse options, call Core and format output. Commands contain no Dataverse logic of their own. `src/CrmGuys.Dataverse.Plugins` is a separate NuGet package with base classes for plugin projects; `dv` does not use it. `typescript` holds the files that `dv typescript generate` brings along.
 - **Tests:** every change to Core comes with unit tests. Code that talks to Dataverse goes through an interface or `HttpMessageHandler` that tests can replace; tests never call a real environment.
 - **Docs:** public and internal types and members get XML documentation describing the contract. Comments explain what the code cannot say itself, nothing else.
 - **Warnings are errors.** Fix the cause rather than suppressing the warning.

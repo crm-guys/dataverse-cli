@@ -37,16 +37,41 @@ public sealed class UnpublishedChangesException : Exception
         ArgumentNullException.ThrowIfNull(draft);
         Table = table;
         Draft = draft;
+        Drafts = [draft];
+    }
+
+    /// <summary>Creates the exception for the drafts found before a change of several records.</summary>
+    /// <param name="table">The logical name of the records' table, such as <c>webresource</c>.</param>
+    /// <param name="drafts">The drafts; at least one.</param>
+    public UnpublishedChangesException(string table, IReadOnlyList<Draft> drafts)
+        : base(Describe(drafts))
+    {
+        Table = table;
+        Draft = drafts.Count == 1 ? drafts[0] : null;
+        Drafts = drafts;
     }
 
     /// <summary>Gets the logical name of the record's table, such as <c>systemform</c>, if known.</summary>
     public string? Table { get; }
 
-    /// <summary>Gets the draft, if known.</summary>
+    /// <summary>Gets the draft, if known and the only one.</summary>
     public Draft? Draft { get; }
+
+    /// <summary>Gets all drafts, if known.</summary>
+    public IReadOnlyList<Draft> Drafts { get; } = [];
+
+    private static string Describe(IReadOnlyList<Draft> drafts)
+    {
+        ArgumentNullException.ThrowIfNull(drafts);
+        return drafts.Count == 1
+            ? Describe(drafts[0])
+            : $"{drafts.Count} records have unpublished changes, possibly someone else's work, that the update would replace: "
+                + $"{string.Join(", ", drafts.Select(d => d.Name ?? d.Id.ToString()))}.";
+    }
 
     private static string Describe(Draft draft)
     {
+        ArgumentNullException.ThrowIfNull(draft);
         var kind = draft.Kind switch
         {
             DraftKind.Form => "Form",

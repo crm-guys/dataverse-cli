@@ -5,6 +5,9 @@ artifacts/
 *.snupkg
 TestResults/
 
+node_modules/
+typescript/build/
+
 .vs/
 .idea/
 *.user
