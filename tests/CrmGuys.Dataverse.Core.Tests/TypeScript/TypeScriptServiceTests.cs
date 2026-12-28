@@ -68,19 +68,16 @@ public sealed class TypeScriptServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task Writes_XrmQuery_and_the_base_class_to_the_folders_given()
+    public async Task Writes_XrmQuery_to_a_folder_that_need_not_exist()
     {
-        var jsLib = _temp.CreateDirectory("dist", "lib");
-        await File.WriteAllTextAsync(Path.Combine(jsLib, "other.js"), "stays", Ct);
+        var jsLib = _temp.Combine("WebResources", "cts_", "lib");
         RespondAccount();
 
         var result = await Service().GenerateAsync(LibrarySettings(jsLib), preview: false, Ct);
 
-        string[] expected = ["dist/lib/dg.xrmquery.web.js", "dist/lib/dg.xrmquery.web.min.js", "src/lib/formscript.ts"];
+        string[] expected = ["WebResources/cts_/lib/dg.xrmquery.web.js", "WebResources/cts_/lib/dg.xrmquery.web.min.js"];
         Assert.Equal(expected, result.Created.Where(name => !name.StartsWith("typings/", StringComparison.Ordinal)).Order(StringComparer.Ordinal));
         Assert.Contains("/api/data/v9.2/", await File.ReadAllTextAsync(Path.Combine(jsLib, "dg.xrmquery.web.min.js"), Ct), StringComparison.Ordinal);
-        Assert.Contains("abstract class FormScript", await File.ReadAllTextAsync(_temp.Combine("src", "lib", "formscript.ts"), Ct), StringComparison.Ordinal);
-        Assert.Equal("stays", await File.ReadAllTextAsync(Path.Combine(jsLib, "other.js"), Ct));
     }
 
     [Fact]
@@ -88,6 +85,7 @@ public sealed class TypeScriptServiceTests : IDisposable
     {
         var jsLib = _temp.CreateDirectory("lib");
         await File.WriteAllTextAsync(Path.Combine(jsLib, "dg.xrmquery.web.promise.min.js"), "old", Ct);
+        await File.WriteAllTextAsync(Path.Combine(jsLib, "other.js"), "stays", Ct);
         RespondAccount();
 
         var result = await Service().GenerateAsync(LibrarySettings(jsLib), preview: false, Ct);
@@ -96,6 +94,7 @@ public sealed class TypeScriptServiceTests : IDisposable
         Assert.Equal(
             await File.ReadAllTextAsync(Path.Combine(jsLib, "dg.xrmquery.web.min.js"), Ct),
             await File.ReadAllTextAsync(Path.Combine(jsLib, "dg.xrmquery.web.promise.min.js"), Ct));
+        Assert.Equal("stays", await File.ReadAllTextAsync(Path.Combine(jsLib, "other.js"), Ct));
     }
 
     [Fact]
@@ -126,13 +125,13 @@ public sealed class TypeScriptServiceTests : IDisposable
         File.WriteAllText(_temp.Combine(DvSyncFile.Name), """
             { "webresources": { "files": [] },
               // the types of the project
-              "typescript": { "output": "types\\gen", "language": 1031, "solutions": ["contoso_core"], "tables": ["Account"], "namespace": "", "jslib": "dist/lib", "tslib": "src/lib" } }
+              "typescript": { "output": "types\\gen", "language": 1031, "solutions": ["contoso_core"], "tables": ["Account"], "namespace": "", "jslib": "dist\\lib" } }
             """);
 
         var settings = TypeScriptSettings.Read(null, _temp.Path);
 
         Assert.Equal((_temp.Path, _temp.Combine("types", "gen"), 1031, string.Empty), (settings.Directory, settings.Output, settings.Language, settings.Namespace));
-        Assert.Equal((_temp.Combine("dist", "lib"), _temp.Combine("src", "lib")), (settings.JsLib, settings.TsLib));
+        Assert.Equal(_temp.Combine("dist", "lib"), settings.JsLib);
         Assert.Equal(["contoso_core"], settings.Solutions);
         Assert.Equal(["Account"], settings.Tables);
     }
@@ -152,13 +151,14 @@ public sealed class TypeScriptServiceTests : IDisposable
         var path = _temp.Combine(DvSyncFile.Name);
         File.WriteAllText(path, """{ "solution": "contoso_core", "webresources": { "files": [{ "uniquename": "cts_/ü.js", "file": "ü.js" }] } }""");
 
-        TypeScriptSettings.AddTo(_temp.Path, "contoso_core", 1031);
+        TypeScriptSettings.AddTo(_temp.Path, "contoso_core", "cts", 1031);
 
         var settings = TypeScriptSettings.Read(null, _temp.Path);
         Assert.Equal((_temp.Combine("typings", "XRM"), 1031), (settings.Output, settings.Language));
+        Assert.Equal(_temp.Combine("WebResources", "cts_", "lib"), settings.JsLib);
         Assert.Equal(["contoso_core"], settings.Solutions);
         Assert.Contains("\"uniquename\": \"cts_/ü.js\"", File.ReadAllText(path), StringComparison.Ordinal);
-        Assert.Throws<InputException>(() => TypeScriptSettings.AddTo(_temp.Path, null, null));
+        Assert.Throws<InputException>(() => TypeScriptSettings.AddTo(_temp.Path, null, null, null));
     }
 
     [Fact]
@@ -167,7 +167,7 @@ public sealed class TypeScriptServiceTests : IDisposable
         var path = _temp.Combine(DvSyncFile.Name);
         File.WriteAllText(path, "{ // mine\n }");
 
-        var error = Assert.Throws<InputException>(() => TypeScriptSettings.AddTo(_temp.Path, null, null));
+        var error = Assert.Throws<InputException>(() => TypeScriptSettings.AddTo(_temp.Path, null, null, null));
 
         Assert.Contains("\"typescript\": {", error.Message, StringComparison.Ordinal);
         Assert.Contains("// mine", File.ReadAllText(path), StringComparison.Ordinal);
@@ -179,7 +179,7 @@ public sealed class TypeScriptServiceTests : IDisposable
     private TypeScriptSettings Settings(int? language) => new() { Directory = _temp.Path, Output = Output, Language = language, Tables = ["account"] };
 
     private TypeScriptSettings LibrarySettings(string jsLib) =>
-        Settings(1031) with { Solutions = ["contoso_core"], Tables = [], JsLib = jsLib, TsLib = _temp.Combine("src", "lib") };
+        Settings(1031) with { Solutions = ["contoso_core"], Tables = [], JsLib = jsLib };
 
     private TypeScriptService Service() => new(new EnvironmentReader(_web.CreateClient()) { Parallelism = 1 });
 

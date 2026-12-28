@@ -91,13 +91,13 @@ public sealed class TypeScriptService
 
     private static IEnumerable<(string Path, string Content)> Libraries(TypeScriptSettings settings)
     {
+        if (settings.JsLib is not { } folder)
+        {
+            yield break;
+        }
+
         foreach (var (name, content) in TypeScriptFiles.Read("lib"))
         {
-            if ((name.EndsWith(".ts", StringComparison.Ordinal) ? settings.TsLib : settings.JsLib) is not { } folder)
-            {
-                continue;
-            }
-
             yield return (Path.Combine(folder, name), content);
 
             // forms load the library by its name, so a project that has this one keeps it

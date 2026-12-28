@@ -110,7 +110,7 @@ Commands: `dv typescript generate`, `dv typescript init`. A port of XrmDefinitel
 - Left out: the old REST endpoint, versions before 9.2, declarations for views, and intersections of forms.
 - About 180 tables with 460 forms take 40 seconds, with 8 requests at a time. Targets and options of columns can only be read by column type, which makes up to 7 requests per table.
 
-The command also writes XrmQuery as JavaScript, fixed to Web API 9.2, and `formscript.ts`, a base class for form scripts, into folders the project names. An npm package for the two was considered and left out: `dv` runs in these projects anyway, and most scripts are not bundled, so they cannot import a package. Only named folders get them, because the library is a web resource that all forms share.
+The command also writes XrmQuery as JavaScript, fixed to Web API 9.2, into the folder `jslib` names. `dv` holds the file, so a project needs no other tool or package. An npm package with it was considered and left out: `dv` runs in these projects anyway, and most scripts are not bundled, so they cannot import a package. A base class for form scripts was left out as well: `dv` writes what XrmDefinitelyTyped writes.
 
 Microsoft lists two differences between Web API 8.x and 9.x: names in the answers to FetchXML queries, and columns named like their table. The read queries of an existing project gave the same answers in 8.0 and 9.2.
 

@@ -8,5 +8,5 @@
     "strict": true,
     "noEmit": true
   },
-  "include": [".", "../../types", "../../lib/formscript.ts"]
+  "include": [".", "../../types"]
 }

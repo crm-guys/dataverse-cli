@@ -40,12 +40,6 @@ public sealed partial record TypeScriptSettings
     /// </summary>
     public string? JsLib { get; init; }
 
-    /// <summary>
-    /// Gets the absolute path of the folder that the base class for form scripts goes to as
-    /// TypeScript, or <see langword="null"/> to leave it out.
-    /// </summary>
-    public string? TsLib { get; init; }
-
     /// <summary>Reads the section <c>typescript</c> of a <c>dv_sync.json</c>.</summary>
     /// <param name="path">The file, the folder that holds it, or <see langword="null"/> for the working directory.</param>
     /// <param name="workingDirectory">The absolute path that <paramref name="path"/> is relative to.</param>
@@ -68,7 +62,7 @@ public sealed partial record TypeScriptSettings
         if (section?.Unknown?.Keys.FirstOrDefault() is { } unknown)
         {
             throw new InputException(
-                $"'{file}' has an unknown property 'typescript.{unknown}'; use output, language, solutions, tables, namespace, jslib and tslib.");
+                $"'{file}' has an unknown property 'typescript.{unknown}'; use output, language, solutions, tables, namespace and jslib.");
         }
 
         var directory = Path.GetDirectoryName(file)!;
@@ -81,7 +75,6 @@ public sealed partial record TypeScriptSettings
             Tables = section?.Tables ?? [],
             Namespace = section?.Namespace ?? DefaultNamespace,
             JsLib = Folder(section?.JsLib),
-            TsLib = Folder(section?.TsLib),
         };
 
         string? Folder(string? relative) => string.IsNullOrWhiteSpace(relative) ? null : Path.GetFullPath(relative.Replace('\\', '/'), directory);
@@ -90,10 +83,11 @@ public sealed partial record TypeScriptSettings
     /// <summary>Adds the section <c>typescript</c> to the <c>dv_sync.json</c> of a folder, or creates the file with it.</summary>
     /// <param name="directory">The absolute path of the folder.</param>
     /// <param name="solution">The unique name of the solution whose tables are generated, or <see langword="null"/>.</param>
+    /// <param name="prefix">The customization prefix of the publisher, such as <c>cts</c>, or <see langword="null"/>.</param>
     /// <param name="language">The language code, or <see langword="null"/> to leave it out.</param>
     /// <returns>The absolute path of the file.</returns>
     /// <exception cref="InputException">The file has the section already, holds comments that would get lost, or cannot be read or written.</exception>
-    public static string AddTo(string directory, string? solution, int? language)
+    public static string AddTo(string directory, string? solution, string? prefix, int? language)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(directory);
         var path = Path.Combine(directory, DvSyncFile.Name);
@@ -104,6 +98,8 @@ public sealed partial record TypeScriptSettings
                 Language = language,
                 Solutions = solution is null ? null : [solution],
                 Tables = solution is null ? ["account", "contact"] : [],
+                // the path below WebResources is the name when the folder is deployed
+                JsLib = prefix is null ? "WebResources/lib" : $"WebResources/{prefix}_/lib",
             },
             DvSyncFile.JsonOptions);
         var content = File.Exists(path) ? DvSyncFile.Read<Dictionary<string, JsonElement>>(path) ?? [] : [];
@@ -180,9 +176,6 @@ public sealed partial record TypeScriptSettings
 
         [JsonPropertyName("jslib")]
         public string? JsLib { get; set; }
-
-        [JsonPropertyName("tslib")]
-        public string? TsLib { get; set; }
 
         [JsonExtensionData]
         public Dictionary<string, JsonElement>? Unknown { get; set; }

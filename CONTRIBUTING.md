@@ -24,7 +24,7 @@ dotnet build
 dotnet test
 ```
 
-`dv typescript generate` writes some files into projects as they are: XrmQuery, the types of the Client API and the base class for form scripts, in `typescript/lib` and `typescript/types`. They are part of the repository, so building `dv` needs no Node. After a change in the folder `typescript`, build and test them with Node 22 or later, and commit what changed; CI checks that they are up to date:
+`dv typescript generate` writes some files into projects as they are: XrmQuery and the types of the Client API, in `typescript/lib` and `typescript/types`. They are part of the repository, so building `dv` needs no Node. After a change in the folder `typescript`, build and test them with Node 22 or later, and commit what changed; CI checks that they are up to date:
 
 ```powershell
 cd typescript

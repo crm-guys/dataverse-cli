@@ -20,7 +20,7 @@
   <!-- dv typescript generate writes these files next to the ones it generates -->
   <ItemGroup>
     <EmbeddedResource Include="../../typescript/types/*.d.ts" LogicalName="typescript/types/%(Filename)%(Extension)" Visible="false" />
-    <EmbeddedResource Include="../../typescript/lib/*" LogicalName="typescript/lib/%(Filename)%(Extension)" Visible="false" />
+    <EmbeddedResource Include="../../typescript/lib/*.js" LogicalName="typescript/lib/%(Filename)%(Extension)" Visible="false" />
   </ItemGroup>
 
   <ItemGroup>

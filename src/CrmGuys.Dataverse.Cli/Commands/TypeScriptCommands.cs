@@ -42,7 +42,7 @@ internal static class TypeScriptCommands
         var command = new Command(
             "generate",
             "Generate declarations with the folders, files and type names of XrmDefinitelyTyped, for Web API 9.2. "
-                + "Also writes XrmQuery and a base class for form scripts, when the settings name folders for them. "
+                + "Also writes XrmQuery as JavaScript, when 'jslib' names a folder for it. "
                 + $"The settings are in the section 'typescript' of {DvSyncFile.Name}. "
                 + "In the output folder, the folders Form, Web and _internal belong to dv: declarations in them that are no longer generated are deleted.")
         {
@@ -94,13 +94,13 @@ internal static class TypeScriptCommands
             var file = TypeScriptSettings.AddTo(
                 context.Get<CliSettings>().WorkingDirectory,
                 context.ParseResult.GetValue(solution) ?? profile?.Solution?.UniqueName,
+                profile?.Publisher?.Prefix,
                 context.ParseResult.GetValue(language) ?? profile?.Language);
             context.WriteResult(
                 new { path = file },
                 writer =>
                 {
-                    writer.WriteLine($"Added the section 'typescript' to {file}. Check the solutions and tables in it, then run 'dv typescript generate'.");
-                    writer.WriteLine("Add \"jslib\" with a folder for XrmQuery, and \"tslib\" with one for the base class for form scripts, to get these too.");
+                    writer.WriteLine($"Added the section 'typescript' to {file}. Check the tables and folders in it, then run 'dv typescript generate'.");
                 });
         });
         return command;
