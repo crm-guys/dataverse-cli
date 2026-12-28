@@ -5,6 +5,10 @@ artifacts/
 *.snupkg
 TestResults/
 
+node_modules/
+npm/dist/
+*.tgz
+
 .vs/
 .idea/
 *.user
