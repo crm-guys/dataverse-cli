@@ -1,4 +1,3 @@
-using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -11,19 +10,6 @@ namespace CrmGuys.Dataverse.Core.WebResources;
 /// </summary>
 public static class WebResourceConfig
 {
-    /// <summary>The usual name of the file.</summary>
-    public const string FileName = "dv_sync.json";
-
-    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
-    {
-        AllowTrailingCommas = true,
-        ReadCommentHandling = JsonCommentHandling.Skip,
-        WriteIndented = true,
-        NewLine = "\n",
-        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
-        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
-    };
-
     /// <summary>Reads a file.</summary>
     /// <param name="path">The absolute path of the file; the paths in it are relative to its folder.</param>
     /// <returns>The files, each language file once, also when several scripts use it.</returns>
@@ -31,16 +17,7 @@ public static class WebResourceConfig
     public static WebResourceSource Read(string path)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
-        Document? document;
-        try
-        {
-            document = JsonSerializer.Deserialize<Document>(File.ReadAllText(path), JsonOptions);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
-        {
-            throw new InputException($"Cannot read '{path}': {ex.Message}", ex);
-        }
-
+        var document = DvSyncFile.Read<Document>(path);
         var reader = new Reader(Path.GetDirectoryName(path)!);
         reader.CheckProperties("webresources", document?.WebResources?.Unknown, "files");
         var entries = document?.WebResources?.Files ?? [];
@@ -69,22 +46,14 @@ public static class WebResourceConfig
     public static string Create(string directory, string? solution, WebResourceSource? source, bool overwrite)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(directory);
-        var path = Path.Combine(directory, FileName);
+        var path = Path.Combine(directory, DvSyncFile.Name);
         if (!overwrite && File.Exists(path))
         {
             throw new InputException($"'{path}' exists already. Pass --force to replace it.");
         }
 
         var document = new Document { Solution = solution, WebResources = new Section { Files = source is null ? [Example()] : [.. Entries(source, directory)] } };
-        try
-        {
-            File.WriteAllText(path, JsonSerializer.Serialize(document, JsonOptions) + "\n");
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            throw new InputException($"Cannot write '{path}': {ex.Message}", ex);
-        }
-
+        DvSyncFile.Write(path, document);
         return path;
     }
 

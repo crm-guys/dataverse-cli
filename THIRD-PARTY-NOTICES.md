@@ -8,9 +8,9 @@ Copyright (c) Microsoft Corporation. All rights reserved.
 
 The MIT license of `dv` does not cover these files. They are licensed under the [Microsoft Software License Terms for the Power Apps and Dynamics 365 SDKs](https://go.microsoft.com/fwlink/?linkid=2108407). By using or distributing `dv` with them, you agree to terms that protect them and Microsoft at least as much as those license terms do. `dv` does not come from Microsoft and is not endorsed by Microsoft.
 
-## Projects `dv plugin`, `dv webresource` and `CrmGuys.Dataverse.Plugins` are based on
+## Projects `dv plugin`, `dv webresource`, `dv typescript` and `CrmGuys.Dataverse.Plugins` are based on
 
-`dv plugin` and the package `CrmGuys.Dataverse.Plugins` follow the design of the projects below and use the same registration formats. Parts of their code are based on theirs. `dv webresource` follows the design of the web resource sync in XrmSync.
+`dv plugin` and the package `CrmGuys.Dataverse.Plugins` follow the design of the projects below and use the same registration formats. Parts of their code are based on theirs. `dv webresource` follows the design of the web resource sync in XrmSync. `dv typescript` is a port of XrmDefinitelyTyped to C#, and the declarations of the Client API and of XrmQuery that it writes come from there.
 
 ### XrmSync
 
@@ -35,6 +35,14 @@ https://github.com/delegateas/Daxif
 The MIT License (MIT)
 
 Copyleft (ɔ) 2016 Delegate A/S
+
+### XrmDefinitelyTyped
+
+https://github.com/context-and-oss/XrmDefinitelyTyped
+
+MIT License
+
+Copyright (c) 2017 Delegate A/S
 
 ### License text
 

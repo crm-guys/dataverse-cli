@@ -1,8 +1,8 @@
 # dataverse-cli
 
-`dv` is a command-line tool for Microsoft Dataverse. It works with solutions, tables, columns, choices, plugins, web resources and records, from a developer workstation or a CI/CD pipeline.
+`dv` is a command-line tool for Microsoft Dataverse. It works with solutions, tables, columns, choices, plugins, web resources and records, and generates TypeScript declarations, from a developer workstation or a CI/CD pipeline.
 
-> **Status:** early version, before 1.0. Profiles, sign-in, publishers, solutions, tables, columns, choices, plugins, web resources, records and publishing work. Commands, options and `--json` output may still change in any release until 1.0. `dv` has no app registration of its own yet, so interactive sign-in needs `--client-id` (see [Authentication](#authentication)). See the [roadmap](https://github.com/crm-guys/dataverse-cli/blob/main/docs/roadmap.md) for what is planned.
+> **Status:** early version, before 1.0. Profiles, sign-in, publishers, solutions, tables, columns, choices, plugins, web resources, TypeScript declarations, records and publishing work. Commands, options and `--json` output may still change in any release until 1.0. `dv` has no app registration of its own yet, so interactive sign-in needs `--client-id` (see [Authentication](#authentication)). See the [roadmap](https://github.com/crm-guys/dataverse-cli/blob/main/docs/roadmap.md) for what is planned.
 
 ## Install
 
@@ -358,6 +358,58 @@ dv webresource deploy dist --solution contoso_core           # deploy every web 
 - **Managed** web resources can be changed too; the change then lies on top of the managed solution, and `dv` says so.
 
 `dv webresource` is based on the ideas of [XrmSync](https://github.com/context-and-oss/XrmSync) and [spkl](https://github.com/scottdurow/SparkleXrm).
+
+### TypeScript
+
+```powershell
+dv typescript init                           # add the settings to dv_sync.json
+dv typescript generate --dry-run             # show which files would change, change none
+dv typescript generate                       # write the declarations
+dv typescript generate --table account --table contact --output typings/XRM     # without dv_sync.json
+```
+
+`dv typescript generate` writes declarations for the tables, forms and choices of an environment, so that the compiler knows every column, control and option:
+
+```ts
+const form = context.getFormContext() as Form.account.Main.Information;
+form.getAttribute("industrycode").setValue(account_industrycode.Consulting);
+
+const contacts = await XrmQuery.retrieveMultiple((x) => x.contacts)
+  .select((x) => [x.fullname])
+  .promise();
+```
+
+The settings are in the section `typescript` of `dv_sync.json`:
+
+```json
+{
+  "typescript": {
+    "output": "typings/XRM",
+    "language": 1033,
+    "solutions": ["contoso_core"],
+    "tables": ["account", "contact"]
+  }
+}
+```
+
+| Property | Meaning |
+|---|---|
+| `output` | The folder, relative to `dv_sync.json`. Defaults to `typings/XRM` |
+| `language` | The language code of form names and choice labels, which become names of types. Defaults to the base language of the environment |
+| `solutions` | Every table in these solutions gets declarations |
+| `tables` | Further tables |
+| `namespace` | The namespace of the interfaces for XrmQuery. Defaults to `XDT`; an empty text leaves it out |
+| `statictypes` | `false` leaves out the types of the Client API and of XrmQuery, for a project that takes them from the npm package. Defaults to `true` |
+
+- **The same result for everyone.** The names do not depend on the language of the person who runs the command. A text without a translation in `language` comes in the base language.
+- **Coming from XrmDefinitelyTyped:** folders, files and type names are the same, so scripts compile as before. Differences are those of its version 6: columns with a custom control have their real type instead of `any`, and dashboards, cards and task flows have no declarations. Only tables that are named get declarations; XrmDefinitelyTyped also adds the ones that views refer to. The solutions and tables of `GenerateTypeScriptContext.fsx` go to `solutions` and `tables`, `web` goes to `namespace`.
+- **Inactive forms** are left out. Forms of a table with the same type and name are numbered: `Information`, `Information1`.
+- **Files.** `dv` writes only files that changed. In the output folder, the folders `Form`, `Web` and `_internal` belong to `dv`, and it deletes declarations in them that are no longer generated. Commit the declarations, so that a build needs no environment.
+- **Web API 9.2** is the only version that is supported.
+
+At run time, XrmQuery comes from the npm package [@crm-guys/dataverse](https://github.com/crm-guys/dataverse-cli/blob/main/npm/README.md), to import into a bundle or to deploy as a web resource. The package also has a base class for form scripts. It is optional: a project that has XrmQuery already can keep it.
+
+The declarations are those of [XrmDefinitelyTyped](https://github.com/context-and-oss/XrmDefinitelyTyped); see [THIRD-PARTY-NOTICES.md](https://github.com/crm-guys/dataverse-cli/blob/main/THIRD-PARTY-NOTICES.md).
 
 ### Labels and languages
 

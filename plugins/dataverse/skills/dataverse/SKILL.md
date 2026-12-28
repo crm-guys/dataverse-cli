@@ -5,8 +5,9 @@ description: >
   choices; managing publishers, solutions, solution versions, profiles or sign-in; listing the
   components of a solution or adding existing forms, views, web resources, tables or columns to it;
   deploying plugin assemblies with their steps and custom APIs, or web resources (scripts, RESX,
-  images) from files; publishing customizations; querying, creating or updating records; scripting
-  dv in a pipeline; or reporting a dv bug or missing feature.
+  images) from files; generating TypeScript declarations for form scripts; publishing
+  customizations; querying, creating or updating records; scripting dv in a pipeline; or reporting
+  a dv bug or missing feature.
 ---
 
 # Dataverse with `dv`
@@ -109,6 +110,12 @@ A new plugin project takes its base class (`Plugin`, `CustomAPI`) and the regist
 `dv webresource deploy` takes its files from `dv_sync.json` in the working directory, or from a folder given as argument, where the path below the folder is the name. A project with a `spkl.json` keeps the same names: write its `files` into `dv_sync.json`, which has the same properties, and put the RESX files under `languagefiles` of the scripts that use them. `dv webresource init` creates the file.
 
 Deploy the build output, so build the project first. Run with `--dry-run --json`, show the user `changes` and `kept`, and deploy after they confirm; the deployment publishes on its own. Add `--prune` only when the user asks for it: it deletes every unmanaged web resource of the solution that is not among the files, from the whole environment. Kind `unpublishedChanges` lists other people's drafts in `drafts`: ask before adding `--overwrite-draft`.
+
+### TypeScript declarations
+
+`dv typescript generate` writes declarations for tables, forms and choices from the section `typescript` of `dv_sync.json`; `dv typescript init` adds the section. It only reads from the environment, so it needs no confirmation, but look at the result with `git diff`: a form or label renamed in the environment renames its type. Run it after changing tables, columns, choices or forms that scripts use, then compile. Never edit files in `Form`, `Web` and `_internal` of the output folder by hand.
+
+Keep `language` as it is: changing it renames types all over the scripts. A table that a script needs and that has no declarations goes into `tables`. A new project takes XrmQuery and the base class `FormScript` from the npm package `@crm-guys/dataverse`; its README has an example.
 
 ### Publishing
 

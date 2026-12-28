@@ -45,10 +45,7 @@ public sealed record WebResourceSource(string Path, string? Solution, IReadOnlyL
     public static WebResourceSource Read(string? path, string? namePrefix, string workingDirectory)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(workingDirectory);
-        var fullPath = path is null ? workingDirectory : System.IO.Path.GetFullPath(path, workingDirectory);
-        var inFolder = System.IO.Path.Combine(fullPath, WebResourceConfig.FileName);
-        var config = File.Exists(fullPath) ? fullPath : File.Exists(inFolder) ? inFolder : null;
-        if (config is not null)
+        if (DvSyncFile.Find(path, workingDirectory) is { } config)
         {
             return namePrefix is null
                 ? WebResourceConfig.Read(config)
@@ -58,9 +55,10 @@ public sealed record WebResourceSource(string Path, string? Solution, IReadOnlyL
         if (path is null)
         {
             throw new InputException(
-                $"There is no {WebResourceConfig.FileName} in '{workingDirectory}'. Create one with 'dv webresource init', or pass the folder to deploy.");
+                $"There is no {DvSyncFile.Name} in '{workingDirectory}'. Create one with 'dv webresource init', or pass the folder to deploy.");
         }
 
+        var fullPath = System.IO.Path.GetFullPath(path, workingDirectory);
         return Directory.Exists(fullPath)
             ? WebResourceFolder.Read(fullPath, namePrefix)
             : throw new InputException($"'{fullPath}' does not exist.");

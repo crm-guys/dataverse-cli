@@ -17,6 +17,11 @@
       Link="sdk/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" Visible="false" />
   </ItemGroup>
 
+  <!-- dv typescript generate writes these files next to the ones it generates -->
+  <ItemGroup>
+    <EmbeddedResource Include="../../npm/types/*.d.ts" LogicalName="typescript/%(Filename)%(Extension)" Visible="false" />
+  </ItemGroup>
+
   <ItemGroup>
     <InternalsVisibleTo Include="CrmGuys.Dataverse.Core.Tests" />
   </ItemGroup>

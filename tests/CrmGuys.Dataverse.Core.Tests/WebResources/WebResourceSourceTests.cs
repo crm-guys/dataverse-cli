@@ -155,7 +155,7 @@ public sealed class WebResourceSourceTests : IDisposable
     public void Folder_that_holds_a_config_is_deployed_by_it()
     {
         Files("project/a.js", "project/cts_/other.js");
-        File.WriteAllText(_temp.Combine("project", WebResourceConfig.FileName), Entries("""{ "uniquename": "cts_/a.js", "file": "a.js" }"""));
+        File.WriteAllText(_temp.Combine("project", DvSyncFile.Name), Entries("""{ "uniquename": "cts_/a.js", "file": "a.js" }"""));
 
         Assert.Equal("cts_/a.js", Assert.Single(WebResourceSource.Read("project", null, _temp.Path).Files).Name);
         Assert.Throws<InputException>(() => WebResourceSource.Read("project", "cts_/", _temp.Path));
@@ -181,7 +181,7 @@ public sealed class WebResourceSourceTests : IDisposable
         var path = WebResourceConfig.Create(_temp.Path, "contoso_core", folder, overwrite: false);
         var config = WebResourceSource.Read(null, null, _temp.Path);
 
-        Assert.Equal(_temp.Combine(WebResourceConfig.FileName), path);
+        Assert.Equal(_temp.Combine(DvSyncFile.Name), path);
         Assert.Equal("contoso_core", config.Solution);
         Assert.Equal(
             folder.Files.Select(f => (f.Name, f.Path, f.Language, string.Join(",", f.LanguageFiles))).Order(),
@@ -193,7 +193,7 @@ public sealed class WebResourceSourceTests : IDisposable
 
     private static string Entries(params string[] entries) => $$"""{ "webresources": { "files": [ {{string.Join(", ", entries)}} ] } }""";
 
-    private void Config(string json) => File.WriteAllText(_temp.Combine(WebResourceConfig.FileName), json);
+    private void Config(string json) => File.WriteAllText(_temp.Combine(DvSyncFile.Name), json);
 
     private void Files(params string[] paths)
     {

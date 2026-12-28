@@ -22,13 +22,13 @@ internal static class WebResourceCommands
     {
         var path = new Argument<string?>("path")
         {
-            Description = $"A folder with web resources, or a file in the format of {WebResourceConfig.FileName}. "
-                + $"Defaults to {WebResourceConfig.FileName} in the working directory; a folder that holds one is deployed by it too.",
+            Description = $"A folder with web resources, or a file in the format of {DvSyncFile.Name}. "
+                + $"Defaults to {DvSyncFile.Name} in the working directory; a folder that holds one is deployed by it too.",
             Arity = ArgumentArity.ZeroOrOne,
         };
         var solution = new Option<string?>("--solution")
         {
-            Description = $"The unmanaged solution of the web resources. Defaults to the one in {WebResourceConfig.FileName}, then to the profile's solution.",
+            Description = $"The unmanaged solution of the web resources. Defaults to the one in {DvSyncFile.Name}, then to the profile's solution.",
             HelpName = "unique-name",
         };
         var namePrefix = NamePrefix();
@@ -82,10 +82,10 @@ internal static class WebResourceCommands
             HelpName = "unique-name",
         };
         var namePrefix = NamePrefix();
-        var force = new Option<bool>("--force") { Description = $"Replace an existing {WebResourceConfig.FileName}." };
+        var force = new Option<bool>("--force") { Description = $"Replace an existing {DvSyncFile.Name}." };
         var command = new Command(
             "init",
-            $"Create {WebResourceConfig.FileName} in the working directory, which lists the files 'dv webresource deploy' deploys. "
+            $"Create {DvSyncFile.Name} in the working directory, which lists the files 'dv webresource deploy' deploys. "
                 + "A project whose folder holds only what is deployed can do without it. Needs no sign-in.")
         {
             folder, solution, namePrefix, force,

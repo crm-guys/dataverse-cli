@@ -98,7 +98,21 @@ Still open:
 - `dv webresource list|get|delete`.
 - A watch mode that deploys files as they change.
 - With `--prune`, Dataverse refuses to delete a language file that a script was linked to earlier. Removing the link and deleting the file cannot be one change set, because the link counts until the script is published.
-- TypeScript definitions for tables and forms, and an npm package with the runtime library for them.
+
+## TypeScript declarations (done)
+
+Commands: `dv typescript generate`, `dv typescript init`. A port of XrmDefinitelyTyped 6.6.1, which needs .NET Framework, Windows and a sign-in of its own.
+
+- **Same folders, files and names**, so that a project moves over without changing its scripts. Compared with the declarations of an existing project, made with version 5.4.7: 645 of 647 enums were identical, the other two had new options, and the differences in forms were those of version 6.
+- **A fixed language.** The Web API returns the name of a form in the language of the user, whatever the request asks for; `RetrieveLocLabels` returns all of them. Most custom labels exist in one language only, so the base language fills in.
+- **Named tables only.** XrmDefinitelyTyped also adds every table that a public view refers to, so that changing a view changes the declarations. Tables of many-to-many relationships between generated tables and `activityparty` still come along, because XrmQuery needs them.
+- **Active forms only.** An inactive form can have the same name as an active one and would take its type name.
+- Left out: the old REST endpoint, versions before 9.2, declarations for views, and intersections of forms.
+- About 180 tables with 460 forms take 40 seconds, with 8 requests at a time. Targets and options of columns can only be read by column type, which makes up to 7 requests per table.
+
+The npm package `@crm-guys/dataverse` in `npm` has XrmQuery, fixed to Web API 9.2, the declarations of the Client API, and a base class for form scripts. As with the NuGet package for plugins, `dv` does not need it, and it has the version of `dv`. `dv` ships the declarations in `npm/types`, so there is one copy of them.
+
+Microsoft lists two differences between Web API 8.x and 9.x: names in the answers to FetchXML queries, and columns named like their table. The read queries of an existing project gave the same answers in 8.0 and 9.2.
 
 ## Phase 6: schema and data commands (done)
 
