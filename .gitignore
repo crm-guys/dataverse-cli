@@ -6,8 +6,7 @@ artifacts/
 TestResults/
 
 node_modules/
-npm/dist/
-*.tgz
+typescript/build/
 
 .vs/
 .idea/

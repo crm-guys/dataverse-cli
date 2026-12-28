@@ -1,0 +1,14 @@
+{
+  "name": "dv-typescript",
+  "description": "Builds and tests the TypeScript and JavaScript files that dv typescript generate writes into projects.",
+  "private": true,
+  "license": "MIT",
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node --test \"test/*.test.mjs\""
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "typescript": "~5.9.3"
+  }
+}

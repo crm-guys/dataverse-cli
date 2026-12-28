@@ -1,5 +1,6 @@
 // Client API of model-driven apps, from XrmDefinitelyTyped 6.6.1 (https://github.com/context-and-oss/XrmDefinitelyTyped),
-// put together for Dynamics 365 9.2. Copyright (c) 2017 Delegate A/S, MIT License, see NOTICE.md.
+// put together for Dynamics 365 9.2. Copyright (c) 2017 Delegate A/S, MIT License:
+// https://github.com/crm-guys/dataverse-cli/blob/main/THIRD-PARTY-NOTICES.md
 
 declare namespace Xrm {
   /**

@@ -1,12 +1,11 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { createRequire } from "node:module";
 import { test } from "node:test";
 import vm from "node:vm";
 
 const client = "https://contoso.crm4.dynamics.com";
 globalThis.Xrm = { Utility: { getGlobalContext: () => ({ getClientUrl: () => client }) } };
-await import("@crm-guys/dataverse-webresources/xrmquery");
+await import("../lib/dg.xrmquery.web.js");
 
 class FakeRequest {
   static sent = [];
@@ -59,16 +58,10 @@ test("lists of values use the query functions of 9.x", () =>
     "accounts?$filter=Microsoft.Dynamics.CRM.In(PropertyName='name',PropertyValues=['A','B'])",
   ));
 
-for (const file of ["xrmquery.js", "xrmquery.min.js"]) {
-  test(`${file} sets the globals without a module loader`, () => {
-    const context = vm.createContext({});
-    vm.runInContext(readFileSync(new URL(`../dist/${file}`, import.meta.url), "utf8"), context);
-    assert.equal(vm.runInContext("typeof XrmQuery.retrieve + typeof Filter.equals + typeof XQW", context), "functionfunctionobject");
+for (const file of ["dg.xrmquery.web.js", "dg.xrmquery.web.min.js"]) {
+  test(`${file} sets the globals in a page`, () => {
+    const page = vm.createContext({});
+    vm.runInContext(readFileSync(new URL(`../lib/${file}`, import.meta.url), "utf8"), page);
+    assert.equal(vm.runInContext("typeof XrmQuery.retrieve + typeof Filter.equals + typeof XQW", page), "functionfunctionobject");
   });
 }
-
-test("CommonJS can load both entry points", () => {
-  const require = createRequire(import.meta.url);
-  require("@crm-guys/dataverse-webresources/xrmquery");
-  assert.equal(typeof require("@crm-guys/dataverse-webresources").onLoad, "function");
-});

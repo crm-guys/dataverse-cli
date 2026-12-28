@@ -387,7 +387,9 @@ The settings are in the section `typescript` of `dv_sync.json`:
     "output": "typings/XRM",
     "language": 1033,
     "solutions": ["contoso_core"],
-    "tables": ["account", "contact"]
+    "tables": ["account", "contact"],
+    "jslib": "dist/cts_/lib",
+    "tslib": "src/lib"
   }
 }
 ```
@@ -399,17 +401,49 @@ The settings are in the section `typescript` of `dv_sync.json`:
 | `solutions` | Every table in these solutions gets declarations |
 | `tables` | Further tables |
 | `namespace` | The namespace of the interfaces for XrmQuery. Defaults to `XDT`; an empty text leaves it out |
-| `statictypes` | `false` leaves out the types of the Client API and of XrmQuery, for a project that takes them from the npm package. Defaults to `true` |
+| `jslib` | A folder for XrmQuery as JavaScript, to deploy as a web resource. Without it, XrmQuery is left out |
+| `tslib` | A folder for `formscript.ts`, a base class for form scripts. Without it, the file is left out |
 
 - **The same result for everyone.** The names do not depend on the language of the person who runs the command. A text without a translation in `language` comes in the base language.
-- **Coming from XrmDefinitelyTyped:** folders, files and type names are the same, so scripts compile as before. Differences are those of its version 6: columns with a custom control have their real type instead of `any`, and dashboards, cards and task flows have no declarations. Only tables that are named get declarations; XrmDefinitelyTyped also adds the ones that views refer to. The solutions and tables of `GenerateTypeScriptContext.fsx` go to `solutions` and `tables`, `web` goes to `namespace`.
+- **Coming from XrmDefinitelyTyped:** folders, files and type names are the same, so scripts compile as before. Differences are those of its version 6: columns with a custom control have their real type instead of `any`, and dashboards, cards and task flows have no declarations. Only tables that are named get declarations; XrmDefinitelyTyped also adds the ones that views refer to. The solutions and tables of `GenerateTypeScriptContext.fsx` go to `solutions` and `tables`, `web` to `namespace` and `jsLib` to `jslib`.
 - **Inactive forms** are left out. Forms of a table with the same type and name are numbered: `Information`, `Information1`.
-- **Files.** `dv` writes only files that changed. In the output folder, the folders `Form`, `Web` and `_internal` belong to `dv`, and it deletes declarations in them that are no longer generated. Commit the declarations, so that a build needs no environment.
+- **Files.** `dv` writes only files that changed. In `output`, the folders `Form`, `Web` and `_internal` belong to `dv`, and it deletes declarations in them that are no longer generated. In all other folders it only writes its own files. Commit them, so that a build needs no environment.
 - **Web API 9.2** is the only version that is supported.
 
-At run time, XrmQuery comes from the npm package [@crm-guys/dataverse-webresources](https://github.com/crm-guys/dataverse-cli/blob/main/npm/README.md), to import into a bundle or to deploy as a web resource. The package also has a base class for form scripts. It is optional: a project that has XrmQuery already can keep it.
+**XrmQuery at run time.** With `jslib`, `dv` writes `dg.xrmquery.web.js` and `dg.xrmquery.web.min.js`. Deploy one of them and add it to the form before your scripts; `XrmQuery` and `Filter` are then global, also for scripts that are not bundled. A `dg.xrmquery.web.promise.min.js` in the folder is kept up to date too, because forms of older projects load it. XrmQuery uses Web API 9.2 and has no `setApiVersion`. A project that used an older version changes all its forms at once when it deploys the new file.
 
-The declarations are those of [XrmDefinitelyTyped](https://github.com/context-and-oss/XrmDefinitelyTyped); see [THIRD-PARTY-NOTICES.md](https://github.com/crm-guys/dataverse-cli/blob/main/THIRD-PARTY-NOTICES.md).
+**Base class for form scripts.** With `tslib`, `dv` writes `formscript.ts`. It is for scripts that are bundled, for example with esbuild or webpack:
+
+```ts
+import { FormScript, hasRole, onLoad as formOnLoad, resourceStrings } from "./lib/formscript";
+
+const text = resourceStrings("cts_/strings/account");
+
+class AccountForm extends FormScript<Form.account.Main.Information> {
+  protected load() {
+    this.form.getAttribute("name").addOnChange(this.handler(this.nameChanged));
+    this.form.data.entity.addOnSave(this.handler(this.save));
+  }
+
+  private nameChanged() {
+    this.form.getControl("name").setNotification(text("check"), "name");
+  }
+
+  private save(context?: Xrm.SaveEventContext<any>) {
+    if (!hasRole("Salesperson")) context?.getEventArgs().preventDefault();
+  }
+}
+
+export const onLoad = formOnLoad(AccountForm);
+```
+
+- `FormScript` holds the form and the context of the load event. `handler` makes an event handler from a method: `this` is the script, and errors go to `fail`, which shows them to the user. Override `fail` to report them another way.
+- `hasRole` tells whether the user has one of the security roles. It is for the user interface only.
+- `resourceStrings` reads the strings of a RESX web resource in the user's language.
+- Put the exports into a global variable (`--format=iife --global-name=account` with esbuild) and register `account.onLoad` for the load event, with **Pass execution context as first parameter**.
+- To add to the class, derive one of your own from it. `dv` replaces changes to `formscript.ts`.
+
+The declarations and XrmQuery are those of [XrmDefinitelyTyped](https://github.com/context-and-oss/XrmDefinitelyTyped); see [THIRD-PARTY-NOTICES.md](https://github.com/crm-guys/dataverse-cli/blob/main/THIRD-PARTY-NOTICES.md).
 
 ### Labels and languages
 

@@ -1,12 +1,8 @@
-using System.Reflection;
-
 namespace CrmGuys.Dataverse.Core.TypeScript;
 
 /// <summary>Makes the declaration files, in the folders and with the names of XrmDefinitelyTyped.</summary>
 internal static class TypeScriptGenerator
 {
-    private const string StaticResource = "typescript/";
-
     /// <summary>Makes the files.</summary>
     /// <param name="environment">What the environment holds.</param>
     /// <param name="settings">What to generate.</param>
@@ -38,12 +34,9 @@ internal static class TypeScriptGenerator
             Add($"Form/{form.Table}/{form.Type}/{form.Name}", formDeclarations.Form(form));
         }
 
-        if (settings.StaticTypes)
+        foreach (var (name, content) in TypeScriptFiles.Read("types"))
         {
-            foreach (var (name, content) in StaticTypes())
-            {
-                files.Add(name, content);
-            }
+            files.Add(name, content);
         }
 
         return files;
@@ -66,15 +59,5 @@ internal static class TypeScriptGenerator
             .Select(f => reader.Read(f, tables[f.Table]))
             .GroupBy(f => (f.Table, f.Type, f.Name))
             .SelectMany(group => group.OrderBy(f => f.Id).Select((f, i) => i == 0 ? f : f with { Name = $"{f.Name}{i}" }))];
-    }
-
-    private static IEnumerable<(string Name, string Content)> StaticTypes()
-    {
-        var assembly = Assembly.GetExecutingAssembly();
-        foreach (var resource in assembly.GetManifestResourceNames().Where(name => name.StartsWith(StaticResource, StringComparison.Ordinal)))
-        {
-            using var reader = new StreamReader(assembly.GetManifestResourceStream(resource)!);
-            yield return (resource[StaticResource.Length..], reader.ReadToEnd().ReplaceLineEndings("\n"));
-        }
     }
 }

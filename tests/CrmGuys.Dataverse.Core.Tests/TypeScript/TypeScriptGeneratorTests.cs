@@ -138,7 +138,7 @@ public sealed class TypeScriptGeneratorTests
     [Fact]
     public void An_empty_namespace_makes_the_interfaces_global()
     {
-        var files = Generate([Account], settings: new TypeScriptSettings { Output = "out", Namespace = string.Empty });
+        var files = Generate([Account], settings: new TypeScriptSettings { Directory = ".", Output = "out", Namespace = string.Empty });
 
         Assert.StartsWith("interface Account_Base extends WebEntity {\n", files["Web/account.d.ts"], StringComparison.Ordinal);
         Assert.Contains("accounts: WebMappingCUDA<Account_Create,Account_Update,Account_Select>;", files["Web/account.d.ts"], StringComparison.Ordinal);
@@ -307,15 +307,13 @@ public sealed class TypeScriptGeneratorTests
         Assert.Equal("type WebResourceImage = \"cts_/a.png\"\n  | \"cts_/b.png\"\n", files["_internal/WebResources.d.ts"]);
     }
 
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void The_types_of_the_client_API_come_along_unless_a_project_has_them(bool staticTypes)
+    [Fact]
+    public void The_types_of_the_client_API_come_along()
     {
-        var files = Generate([Account], settings: new TypeScriptSettings { Output = "out", StaticTypes = staticTypes });
+        var files = Generate([Account]);
 
-        Assert.Equal(staticTypes, files.ContainsKey("xrm.d.ts"));
-        Assert.Equal(staticTypes, files.ContainsKey("dg.xrmquery.web.d.ts"));
+        Assert.Contains("declare namespace Xrm {", files["xrm.d.ts"], StringComparison.Ordinal);
+        Assert.Contains("declare namespace XrmQuery {", files["dg.xrmquery.web.d.ts"], StringComparison.Ordinal);
     }
 
     [Theory]
@@ -334,5 +332,5 @@ public sealed class TypeScriptGeneratorTests
         IReadOnlyList<string>? processes = null,
         TypeScriptSettings? settings = null) => TypeScriptGenerator.Generate(
             new EnvironmentModel(tables, forms ?? [], processes ?? [], ["cts_/a.png", "cts_/b.png"], [1031, 9999]),
-            settings ?? new TypeScriptSettings { Output = "out" });
+            settings ?? new TypeScriptSettings { Directory = ".", Output = "out" });
 }

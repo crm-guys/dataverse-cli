@@ -115,7 +115,7 @@ Deploy the build output, so build the project first. Run with `--dry-run --json`
 
 `dv typescript generate` writes declarations for tables, forms and choices from the section `typescript` of `dv_sync.json`; `dv typescript init` adds the section. It only reads from the environment, so it needs no confirmation, but look at the result with `git diff`: a form or label renamed in the environment renames its type. Run it after changing tables, columns, choices or forms that scripts use, then compile. Never edit files in `Form`, `Web` and `_internal` of the output folder by hand.
 
-Keep `language` as it is: changing it renames types all over the scripts. A table that a script needs and that has no declarations goes into `tables`. A new project takes XrmQuery and the base class `FormScript` from the npm package `@crm-guys/dataverse-webresources`; its README has an example.
+Keep `language` as it is: changing it renames types all over the scripts. A table that a script needs and that has no declarations goes into `tables`. With `jslib` and `tslib` in the settings, it also writes XrmQuery as JavaScript, which has to be deployed as a web resource and added to the forms, and `formscript.ts` with the base class `FormScript` for bundled scripts; never edit these files either. Before an existing project gets `jslib`, tell the user that all its forms switch to Web API 9.2 with the next deployment.
 
 ### Publishing
 

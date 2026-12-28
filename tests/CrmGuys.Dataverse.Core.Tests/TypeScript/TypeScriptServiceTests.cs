@@ -53,8 +53,8 @@ public sealed class TypeScriptServiceTests : IDisposable
 
         var preview = await Service().GenerateAsync(Settings(1031) with { Solutions = ["contoso_core"], Tables = [] }, preview: true, Ct);
 
-        Assert.Equal(["Form/account/Main/Firma.d.ts"], preview.Updated);
-        Assert.Equal(["Web/old.d.ts"], preview.Deleted);
+        Assert.Equal(["typings/Form/account/Main/Firma.d.ts"], preview.Updated);
+        Assert.Equal(["typings/Web/old.d.ts"], preview.Deleted);
         Assert.Empty(preview.Created);
         Assert.Equal("changed", Read("Form/account/Main/Firma.d.ts"));
         RespondAccount();
@@ -65,6 +65,37 @@ public sealed class TypeScriptServiceTests : IDisposable
         Assert.Contains("interface Firma extends", Read("Form/account/Main/Firma.d.ts"), StringComparison.Ordinal);
         Assert.Contains("\r\n", Read("Web/account.d.ts"), StringComparison.Ordinal);
         Assert.Equal("stays", Read("own.d.ts"));
+    }
+
+    [Fact]
+    public async Task Writes_XrmQuery_and_the_base_class_to_the_folders_given()
+    {
+        var jsLib = _temp.CreateDirectory("dist", "lib");
+        await File.WriteAllTextAsync(Path.Combine(jsLib, "other.js"), "stays", Ct);
+        RespondAccount();
+
+        var result = await Service().GenerateAsync(LibrarySettings(jsLib), preview: false, Ct);
+
+        string[] expected = ["dist/lib/dg.xrmquery.web.js", "dist/lib/dg.xrmquery.web.min.js", "src/lib/formscript.ts"];
+        Assert.Equal(expected, result.Created.Where(name => !name.StartsWith("typings/", StringComparison.Ordinal)).Order(StringComparer.Ordinal));
+        Assert.Contains("/api/data/v9.2/", await File.ReadAllTextAsync(Path.Combine(jsLib, "dg.xrmquery.web.min.js"), Ct), StringComparison.Ordinal);
+        Assert.Contains("abstract class FormScript", await File.ReadAllTextAsync(_temp.Combine("src", "lib", "formscript.ts"), Ct), StringComparison.Ordinal);
+        Assert.Equal("stays", await File.ReadAllTextAsync(Path.Combine(jsLib, "other.js"), Ct));
+    }
+
+    [Fact]
+    public async Task Keeps_the_promise_version_of_XrmQuery_up_to_date_when_a_project_has_it()
+    {
+        var jsLib = _temp.CreateDirectory("lib");
+        await File.WriteAllTextAsync(Path.Combine(jsLib, "dg.xrmquery.web.promise.min.js"), "old", Ct);
+        RespondAccount();
+
+        var result = await Service().GenerateAsync(LibrarySettings(jsLib), preview: false, Ct);
+
+        Assert.Equal(["lib/dg.xrmquery.web.promise.min.js"], result.Updated);
+        Assert.Equal(
+            await File.ReadAllTextAsync(Path.Combine(jsLib, "dg.xrmquery.web.min.js"), Ct),
+            await File.ReadAllTextAsync(Path.Combine(jsLib, "dg.xrmquery.web.promise.min.js"), Ct));
     }
 
     [Fact]
@@ -95,12 +126,13 @@ public sealed class TypeScriptServiceTests : IDisposable
         File.WriteAllText(_temp.Combine(DvSyncFile.Name), """
             { "webresources": { "files": [] },
               // the types of the project
-              "typescript": { "output": "types\\gen", "language": 1031, "solutions": ["contoso_core"], "tables": ["Account"], "namespace": "", "statictypes": false } }
+              "typescript": { "output": "types\\gen", "language": 1031, "solutions": ["contoso_core"], "tables": ["Account"], "namespace": "", "jslib": "dist/lib", "tslib": "src/lib" } }
             """);
 
         var settings = TypeScriptSettings.Read(null, _temp.Path);
 
-        Assert.Equal((_temp.Combine("types", "gen"), 1031, string.Empty, false), (settings.Output, settings.Language, settings.Namespace, settings.StaticTypes));
+        Assert.Equal((_temp.Path, _temp.Combine("types", "gen"), 1031, string.Empty), (settings.Directory, settings.Output, settings.Language, settings.Namespace));
+        Assert.Equal((_temp.Combine("dist", "lib"), _temp.Combine("src", "lib")), (settings.JsLib, settings.TsLib));
         Assert.Equal(["contoso_core"], settings.Solutions);
         Assert.Equal(["Account"], settings.Tables);
     }
@@ -144,7 +176,10 @@ public sealed class TypeScriptServiceTests : IDisposable
     private static string Label(params (int Language, string Text)[] texts) =>
         $$"""{ "LocalizedLabels": [ {{string.Join(", ", texts.Select(t => $$"""{ "Label": "{{t.Text}}", "LanguageCode": {{t.Language}} }"""))}} ] }""";
 
-    private TypeScriptSettings Settings(int? language) => new() { Output = Output, Language = language, Tables = ["account"] };
+    private TypeScriptSettings Settings(int? language) => new() { Directory = _temp.Path, Output = Output, Language = language, Tables = ["account"] };
+
+    private TypeScriptSettings LibrarySettings(string jsLib) =>
+        Settings(1031) with { Solutions = ["contoso_core"], Tables = [], JsLib = jsLib, TsLib = _temp.Combine("src", "lib") };
 
     private TypeScriptService Service() => new(new EnvironmentReader(_web.CreateClient()) { Parallelism = 1 });
 

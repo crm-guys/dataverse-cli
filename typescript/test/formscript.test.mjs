@@ -1,6 +1,14 @@
 import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
-import { FormScript, hasRole, onLoad, resourceStrings } from "@crm-guys/dataverse-webresources";
+import { fileURLToPath } from "node:url";
+import { build } from "esbuild";
+
+const { outputFiles } = await build({
+  entryPoints: [fileURLToPath(new URL("../lib/formscript.ts", import.meta.url))],
+  format: "esm",
+  write: false,
+});
+const { FormScript, hasRole, onLoad, resourceStrings } = await import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].contents).toString("base64")}`);
 
 let dialogs;
 beforeEach((t) => {

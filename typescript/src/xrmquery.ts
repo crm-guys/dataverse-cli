@@ -1,5 +1,5 @@
 // XrmQuery of XrmDefinitelyTyped 6.6.1 (https://github.com/context-and-oss/XrmDefinitelyTyped), fixed to
-// Web API 9.2. Copyright (c) 2017 Delegate A/S, MIT License, see NOTICE.md.
+// Web API 9.2. Copyright (c) 2017 Delegate A/S, MIT License, see THIRD-PARTY-NOTICES.md.
 
 namespace XrmQuery {
   /**

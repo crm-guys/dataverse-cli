@@ -40,21 +40,21 @@ public sealed class TypeScriptService
         var files = TypeScriptGenerator.Generate(environment, settings);
         try
         {
-            return Write(settings.Output, files, preview) with { Language = language, Tables = environment.Tables.Count };
+            return Write(settings, files, preview) with { Language = language, Tables = environment.Tables.Count };
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            throw new InputException($"Cannot write to '{settings.Output}': {ex.Message}", ex);
+            throw new InputException($"Cannot write the files: {ex.Message}", ex);
         }
     }
 
-    private static TypeScriptResult Write(string output, IReadOnlyDictionary<string, string> files, bool preview)
+    private static TypeScriptResult Write(TypeScriptSettings settings, IReadOnlyDictionary<string, string> declarations, bool preview)
     {
+        var files = declarations.Select(f => (Path: Path.GetFullPath(f.Key, settings.Output), Content: f.Value)).Concat(Libraries(settings)).ToList();
         var created = new List<string>();
         var updated = new List<string>();
-        foreach (var (name, content) in files)
+        foreach (var (path, content) in files)
         {
-            var path = Path.GetFullPath(name, output);
             var exists = File.Exists(path);
 
             // Git may have changed the line endings
@@ -63,7 +63,7 @@ public sealed class TypeScriptService
                 continue;
             }
 
-            (exists ? updated : created).Add(name);
+            (exists ? updated : created).Add(Name(path));
             if (!preview)
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(path)!);
@@ -71,31 +71,50 @@ public sealed class TypeScriptService
             }
         }
 
-        var deleted = OwnFolders
-            .Select(folder => Path.Combine(output, folder))
+        var written = files.Select(f => f.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var gone = OwnFolders
+            .Select(folder => Path.Combine(settings.Output, folder))
             .Where(Directory.Exists)
             .SelectMany(folder => Directory.EnumerateFiles(folder, "*.d.ts", SearchOption.AllDirectories))
-            .Select(path => Path.GetRelativePath(output, path).Replace('\\', '/'))
-            .Where(name => !files.ContainsKey(name))
+            .Where(path => !written.Contains(path))
             .Order(StringComparer.Ordinal)
             .ToList();
         if (!preview)
         {
-            foreach (var name in deleted)
-            {
-                File.Delete(Path.GetFullPath(name, output));
-            }
+            gone.ForEach(File.Delete);
         }
 
-        return new TypeScriptResult(output, 0, 0, created, updated, deleted, files.Count - created.Count - updated.Count);
+        return new TypeScriptResult(settings.Output, 0, 0, created, updated, [.. gone.Select(Name)], files.Count - created.Count - updated.Count);
+
+        string Name(string path) => Path.GetRelativePath(settings.Directory, path).Replace('\\', '/');
+    }
+
+    private static IEnumerable<(string Path, string Content)> Libraries(TypeScriptSettings settings)
+    {
+        foreach (var (name, content) in TypeScriptFiles.Read("lib"))
+        {
+            if ((name.EndsWith(".ts", StringComparison.Ordinal) ? settings.TsLib : settings.JsLib) is not { } folder)
+            {
+                continue;
+            }
+
+            yield return (Path.Combine(folder, name), content);
+
+            // forms load the library by its name, so a project that has this one keeps it
+            var promise = Path.Combine(folder, TypeScriptFiles.PromiseLibrary);
+            if (name == TypeScriptFiles.MinifiedLibrary && File.Exists(promise))
+            {
+                yield return (promise, content);
+            }
+        }
     }
 }
 
 /// <summary>What generating declarations changed, or would change.</summary>
-/// <param name="Output">The absolute path of the folder.</param>
+/// <param name="Output">The absolute path of the folder for the declarations.</param>
 /// <param name="Language">The language code of form names and choice labels.</param>
 /// <param name="Tables">How many tables have declarations.</param>
-/// <param name="Created">The new files, relative to the folder.</param>
+/// <param name="Created">The new files, relative to the project's folder.</param>
 /// <param name="Updated">The changed files.</param>
 /// <param name="Deleted">The files of tables, forms and choices that are no longer generated.</param>
 /// <param name="Unchanged">How many files stay as they are.</param>

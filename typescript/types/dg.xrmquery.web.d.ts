@@ -1,4 +1,4 @@
-// XrmQuery of XrmDefinitelyTyped 6.6.1, for Web API 9.2. Copyright (c) 2017 Delegate A/S, MIT License: https://github.com/crm-guys/dataverse-cli/blob/main/npm/NOTICE.md
+// XrmQuery of XrmDefinitelyTyped 6.6.1, for Web API 9.2. Copyright (c) 2017 Delegate A/S, MIT License: https://github.com/crm-guys/dataverse-cli/blob/main/THIRD-PARTY-NOTICES.md
 
 declare namespace XrmQuery {
     /**

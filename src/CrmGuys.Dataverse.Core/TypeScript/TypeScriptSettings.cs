@@ -13,7 +13,10 @@ public sealed partial record TypeScriptSettings
     /// <summary>The namespace of the table interfaces when none is given, as in the examples of XrmDefinitelyTyped.</summary>
     public const string DefaultNamespace = "XDT";
 
-    /// <summary>Gets the absolute path of the folder.</summary>
+    /// <summary>Gets the absolute path of the project's folder, which results name files relative to.</summary>
+    public required string Directory { get; init; }
+
+    /// <summary>Gets the absolute path of the folder for the declarations.</summary>
     public required string Output { get; init; }
 
     /// <summary>
@@ -32,10 +35,16 @@ public sealed partial record TypeScriptSettings
     public string Namespace { get; init; } = DefaultNamespace;
 
     /// <summary>
-    /// Gets whether the types of the Client API and of XrmQuery are written too. A project that takes
-    /// them from the npm package does not need them.
+    /// Gets the absolute path of the folder that XrmQuery goes to as JavaScript, to deploy it as a web
+    /// resource, or <see langword="null"/> to leave it out.
     /// </summary>
-    public bool StaticTypes { get; init; } = true;
+    public string? JsLib { get; init; }
+
+    /// <summary>
+    /// Gets the absolute path of the folder that the base class for form scripts goes to as
+    /// TypeScript, or <see langword="null"/> to leave it out.
+    /// </summary>
+    public string? TsLib { get; init; }
 
     /// <summary>Reads the section <c>typescript</c> of a <c>dv_sync.json</c>.</summary>
     /// <param name="path">The file, the folder that holds it, or <see langword="null"/> for the working directory.</param>
@@ -51,7 +60,7 @@ public sealed partial record TypeScriptSettings
         if (DvSyncFile.Find(path, workingDirectory) is not { } file)
         {
             return path is null
-                ? new TypeScriptSettings { Output = Path.GetFullPath(DefaultOutput, workingDirectory) }
+                ? new TypeScriptSettings { Directory = workingDirectory, Output = Path.GetFullPath(DefaultOutput, workingDirectory) }
                 : throw new InputException($"'{Path.GetFullPath(path, workingDirectory)}' does not exist or holds no {DvSyncFile.Name}.");
         }
 
@@ -59,18 +68,23 @@ public sealed partial record TypeScriptSettings
         if (section?.Unknown?.Keys.FirstOrDefault() is { } unknown)
         {
             throw new InputException(
-                $"'{file}' has an unknown property 'typescript.{unknown}'; use output, language, solutions, tables, namespace and statictypes.");
+                $"'{file}' has an unknown property 'typescript.{unknown}'; use output, language, solutions, tables, namespace, jslib and tslib.");
         }
 
+        var directory = Path.GetDirectoryName(file)!;
         return new TypeScriptSettings
         {
-            Output = Path.GetFullPath((section?.Output ?? DefaultOutput).Replace('\\', '/'), Path.GetDirectoryName(file)!),
+            Directory = directory,
+            Output = Folder(section?.Output) ?? Path.GetFullPath(DefaultOutput, directory),
             Language = section?.Language,
             Solutions = section?.Solutions ?? [],
             Tables = section?.Tables ?? [],
             Namespace = section?.Namespace ?? DefaultNamespace,
-            StaticTypes = section?.StaticTypes ?? true,
+            JsLib = Folder(section?.JsLib),
+            TsLib = Folder(section?.TsLib),
         };
+
+        string? Folder(string? relative) => string.IsNullOrWhiteSpace(relative) ? null : Path.GetFullPath(relative.Replace('\\', '/'), directory);
     }
 
     /// <summary>Adds the section <c>typescript</c> to the <c>dv_sync.json</c> of a folder, or creates the file with it.</summary>
@@ -164,8 +178,11 @@ public sealed partial record TypeScriptSettings
         [JsonPropertyName("namespace")]
         public string? Namespace { get; set; }
 
-        [JsonPropertyName("statictypes")]
-        public bool? StaticTypes { get; set; }
+        [JsonPropertyName("jslib")]
+        public string? JsLib { get; set; }
+
+        [JsonPropertyName("tslib")]
+        public string? TsLib { get; set; }
 
         [JsonExtensionData]
         public Dictionary<string, JsonElement>? Unknown { get; set; }

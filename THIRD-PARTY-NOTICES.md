@@ -10,7 +10,7 @@ The MIT license of `dv` does not cover these files. They are licensed under the 
 
 ## Projects `dv plugin`, `dv webresource`, `dv typescript` and `CrmGuys.Dataverse.Plugins` are based on
 
-`dv plugin` and the package `CrmGuys.Dataverse.Plugins` follow the design of the projects below and use the same registration formats. Parts of their code are based on theirs. `dv webresource` follows the design of the web resource sync in XrmSync. `dv typescript` is a port of XrmDefinitelyTyped to C#, and the declarations of the Client API and of XrmQuery that it writes come from there.
+`dv plugin` and the package `CrmGuys.Dataverse.Plugins` follow the design of the projects below and use the same registration formats. Parts of their code are based on theirs. `dv webresource` follows the design of the web resource sync in XrmSync. `dv typescript` is a port of XrmDefinitelyTyped to C#, and XrmQuery and the declarations of the Client API that it writes come from there.
 
 ### XrmSync
 

@@ -25,9 +25,9 @@ public sealed class TypeScriptCommandTests : IDisposable
 
         Assert.Equal((1033, 1), (json.GetProperty("language").GetInt32(), json.GetProperty("tables").GetInt32()));
         var created = json.GetProperty("created").EnumerateArray().Select(c => c.GetString()).ToList();
-        Assert.Contains("Web/team.d.ts", created);
-        Assert.Contains("xrm.d.ts", created);
-        Assert.All(created, name => Assert.True(File.Exists(Path.Combine(_dv.WorkingDirectory, "types", name!))));
+        Assert.Contains("types/Web/team.d.ts", created);
+        Assert.Contains("types/xrm.d.ts", created);
+        Assert.All(created, name => Assert.True(File.Exists(Path.Combine(_dv.WorkingDirectory, name!))));
     }
 
     [Fact]
@@ -35,12 +35,13 @@ public sealed class TypeScriptCommandTests : IDisposable
     {
         RespondTeam();
         await File.WriteAllTextAsync(
-            Path.Combine(_dv.WorkingDirectory, "dv_sync.json"), """{ "typescript": { "tables": ["team"], "statictypes": false } }""", TestContext.Current.CancellationToken);
+            Path.Combine(_dv.WorkingDirectory, "dv_sync.json"), """{ "typescript": { "tables": ["team"], "jslib": "lib" } }""", TestContext.Current.CancellationToken);
 
         var output = (await _dv.RunOkAsync("typescript", "generate", "--dry-run")).Output;
 
-        Assert.Contains("Would create 4, change 0 and delete 0 files; 0 are up to date.", output, StringComparison.Ordinal);
-        Assert.Contains("  create  Web/team.d.ts", output, StringComparison.Ordinal);
+        Assert.Contains("Would create 8, change 0 and delete 0 files; 0 are up to date.", output, StringComparison.Ordinal);
+        Assert.Contains("  create  typings/XRM/Web/team.d.ts", output, StringComparison.Ordinal);
+        Assert.Contains("  create  lib/dg.xrmquery.web.min.js", output, StringComparison.Ordinal);
         Assert.False(Directory.Exists(Path.Combine(_dv.WorkingDirectory, "typings")));
     }
 

@@ -11,7 +11,7 @@
     "emitDeclarationOnly": true,
     "stripInternal": true,
     "rootDir": "src",
-    "outDir": "dist"
+    "outDir": "build"
   },
-  "include": ["src/index.ts", "generated.d.ts"]
+  "files": ["src/xrmquery.ts"]
 }
