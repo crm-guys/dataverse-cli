@@ -133,8 +133,8 @@ jobs:
         env:
           VERSION: ${{ needs.build.outputs.version }}
         run: |
-          if npm view "@crm-guys/dataverse@$VERSION" version > /dev/null 2>&1; then
-            echo "@crm-guys/dataverse $VERSION is published already"
+          if npm view "@crm-guys/dataverse-webresources@$VERSION" version > /dev/null 2>&1; then
+            echo "@crm-guys/dataverse-webresources $VERSION is published already"
             exit 0
           fi
           tag=latest

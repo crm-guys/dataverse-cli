@@ -1,5 +1,5 @@
 {
-  "name": "@crm-guys/dataverse",
+  "name": "@crm-guys/dataverse-webresources",
   "version": "0.0.0-dev",
   "description": "XrmQuery, the types of the Client API and a base class for form scripts in model-driven apps.",
   "license": "MIT",

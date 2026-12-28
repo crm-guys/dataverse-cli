@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
-import { FormScript, hasRole, onLoad, resourceStrings } from "@crm-guys/dataverse";
+import { FormScript, hasRole, onLoad, resourceStrings } from "@crm-guys/dataverse-webresources";
 
 let dialogs;
 beforeEach((t) => {

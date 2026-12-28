@@ -6,7 +6,7 @@ import vm from "node:vm";
 
 const client = "https://contoso.crm4.dynamics.com";
 globalThis.Xrm = { Utility: { getGlobalContext: () => ({ getClientUrl: () => client }) } };
-await import("@crm-guys/dataverse/xrmquery");
+await import("@crm-guys/dataverse-webresources/xrmquery");
 
 class FakeRequest {
   static sent = [];
@@ -69,6 +69,6 @@ for (const file of ["xrmquery.js", "xrmquery.min.js"]) {
 
 test("CommonJS can load both entry points", () => {
   const require = createRequire(import.meta.url);
-  require("@crm-guys/dataverse/xrmquery");
-  assert.equal(typeof require("@crm-guys/dataverse").onLoad, "function");
+  require("@crm-guys/dataverse-webresources/xrmquery");
+  assert.equal(typeof require("@crm-guys/dataverse-webresources").onLoad, "function");
 });

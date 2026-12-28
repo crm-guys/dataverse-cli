@@ -1,5 +1,5 @@
-import { FormScript, hasRole, onLoad as formOnLoad, resourceStrings } from "@crm-guys/dataverse";
-import "@crm-guys/dataverse/xrmquery";
+import { FormScript, hasRole, onLoad as formOnLoad, resourceStrings } from "@crm-guys/dataverse-webresources";
+import "@crm-guys/dataverse-webresources/xrmquery";
 
 const text = resourceStrings("cts_/strings/account");
 

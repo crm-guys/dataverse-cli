@@ -407,7 +407,7 @@ The settings are in the section `typescript` of `dv_sync.json`:
 - **Files.** `dv` writes only files that changed. In the output folder, the folders `Form`, `Web` and `_internal` belong to `dv`, and it deletes declarations in them that are no longer generated. Commit the declarations, so that a build needs no environment.
 - **Web API 9.2** is the only version that is supported.
 
-At run time, XrmQuery comes from the npm package [@crm-guys/dataverse](https://github.com/crm-guys/dataverse-cli/blob/main/npm/README.md), to import into a bundle or to deploy as a web resource. The package also has a base class for form scripts. It is optional: a project that has XrmQuery already can keep it.
+At run time, XrmQuery comes from the npm package [@crm-guys/dataverse-webresources](https://github.com/crm-guys/dataverse-cli/blob/main/npm/README.md), to import into a bundle or to deploy as a web resource. The package also has a base class for form scripts. It is optional: a project that has XrmQuery already can keep it.
 
 The declarations are those of [XrmDefinitelyTyped](https://github.com/context-and-oss/XrmDefinitelyTyped); see [THIRD-PARTY-NOTICES.md](https://github.com/crm-guys/dataverse-cli/blob/main/THIRD-PARTY-NOTICES.md).
 

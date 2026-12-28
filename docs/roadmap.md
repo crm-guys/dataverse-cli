@@ -110,7 +110,7 @@ Commands: `dv typescript generate`, `dv typescript init`. A port of XrmDefinitel
 - Left out: the old REST endpoint, versions before 9.2, declarations for views, and intersections of forms.
 - About 180 tables with 460 forms take 40 seconds, with 8 requests at a time. Targets and options of columns can only be read by column type, which makes up to 7 requests per table.
 
-The npm package `@crm-guys/dataverse` in `npm` has XrmQuery, fixed to Web API 9.2, the declarations of the Client API, and a base class for form scripts. As with the NuGet package for plugins, `dv` does not need it, and it has the version of `dv`. `dv` ships the declarations in `npm/types`, so there is one copy of them.
+The npm package `@crm-guys/dataverse-webresources` in `npm` has XrmQuery, fixed to Web API 9.2, the declarations of the Client API, and a base class for form scripts. As with the NuGet package for plugins, `dv` does not need it, and it has the version of `dv`. `dv` ships the declarations in `npm/types`, so there is one copy of them.
 
 Microsoft lists two differences between Web API 8.x and 9.x: names in the answers to FetchXML queries, and columns named like their table. The read queries of an existing project gave the same answers in 8.0 and 9.2.
 
