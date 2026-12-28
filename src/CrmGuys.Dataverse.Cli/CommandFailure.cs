@@ -49,6 +49,7 @@ internal sealed record CommandFailure(string Kind, string Message, int ExitCode)
                 ["id"] = unpublished.Draft?.Id,
                 ["name"] = unpublished.Draft?.Name,
                 ["columns"] = unpublished.Draft?.Changed,
+                ["drafts"] = unpublished.Drafts.Select(d => new { d.Id, d.Name, columns = d.Changed }),
             },
         },
         LabelsNotAppliedException notApplied => new("notApplied", notApplied.Message, ExitCodes.Failure)

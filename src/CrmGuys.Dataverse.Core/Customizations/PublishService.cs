@@ -79,12 +79,19 @@ public sealed class PublishService
     public async Task<PublishResult> PublishAsync(PublishRequest request, CancellationToken cancellationToken)
     {
         var (result, webResourceIds) = await PrepareAsync(request, cancellationToken).ConfigureAwait(false);
-        var parameters = new Dictionary<string, object?> { ["ParameterXml"] = ParameterXml(result.Tables, result.Choices, webResourceIds) };
-        await RetryWhileLockedAsync(
-            () => _client.InvokeAsync("PublishXml", parameters, longRunning: true, cancellationToken),
-            cancellationToken).ConfigureAwait(false);
+        await PublishXmlAsync(ParameterXml(result.Tables, result.Choices, webResourceIds), cancellationToken).ConfigureAwait(false);
         return result;
     }
+
+    /// <summary>Publishes web resources that are known to exist, without reading their drafts first.</summary>
+    /// <param name="ids">The IDs of the web resources; at least one.</param>
+    /// <param name="cancellationToken">Cancels the request and the waits.</param>
+    /// <returns>A task that completes when the web resources are published.</returns>
+    /// <exception cref="DataverseException">
+    /// The request failed, or other customizations kept running for longer than <see cref="LockWaitLimit"/>.
+    /// </exception>
+    internal Task PublishWebResourcesAsync(IEnumerable<Guid> ids, CancellationToken cancellationToken) =>
+        PublishXmlAsync(ParameterXml([], [], ids), cancellationToken);
 
     /// <summary>
     /// Checks what <see cref="PublishAsync"/> would publish and lists the drafts of forms, views,
@@ -186,6 +193,12 @@ public sealed class PublishService
         }
 
         return (new PublishResult(tables, choices, [.. webResources.Select(w => w.Name)], drafts), [.. webResources.Select(w => w.Id)]);
+    }
+
+    private Task PublishXmlAsync(string parameterXml, CancellationToken cancellationToken)
+    {
+        var parameters = new Dictionary<string, object?> { ["ParameterXml"] = parameterXml };
+        return RetryWhileLockedAsync(() => _client.InvokeAsync("PublishXml", parameters, longRunning: true, cancellationToken), cancellationToken);
     }
 
     private static bool IsCustomizationLock(DataverseException exception) =>

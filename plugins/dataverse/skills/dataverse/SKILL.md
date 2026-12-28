@@ -4,9 +4,9 @@ description: >
   Microsoft Dataverse through the dv CLI. Use when creating or changing tables, columns or
   choices; managing publishers, solutions, solution versions, profiles or sign-in; listing the
   components of a solution or adding existing forms, views, web resources, tables or columns to it;
-  deploying plugin assemblies with their steps and custom APIs; publishing customizations;
-  querying, creating or updating records; scripting dv in a pipeline; or reporting a dv bug or
-  missing feature.
+  deploying plugin assemblies with their steps and custom APIs, or web resources (scripts, RESX,
+  images) from files; publishing customizations; querying, creating or updating records; scripting
+  dv in a pipeline; or reporting a dv bug or missing feature.
 ---
 
 # Dataverse with `dv`
@@ -103,6 +103,12 @@ Steps, images and custom APIs are declared in the plugin's code. Change them the
 A new plugin project takes its base class (`Plugin`, `CustomAPI`) and the registration enums from the NuGet package `CrmGuys.Dataverse.Plugins`; its README has the project file and the merge. Keep the base class a project has already. The package's DLL must be merged into the plugin DLL: otherwise the deployment succeeds and every plugin fails at run time. Deploy the merged DLL.
 
 `dv plugin deploy` deletes by default what the assembly no longer declares, without asking. Run it with `--dry-run --json` first, show the user every `delete` and `recreate` in `changes`, and deploy after they confirm. Report what `kept` lists: dv left it alone, and `reason` says why. dv runs code of the assembly to read it, so deploy only what was built from the user's own code.
+
+### Web resources
+
+`dv webresource deploy` takes its files from `dv_sync.json` in the working directory, or from a folder given as argument, where the path below the folder is the name. A project with a `spkl.json` keeps the same names: write its `files` into `dv_sync.json`, which has the same properties, and put the RESX files under `languagefiles` of the scripts that use them. `dv webresource init` creates the file.
+
+Deploy the build output, so build the project first. Run with `--dry-run --json`, show the user `changes` and `kept`, and deploy after they confirm; the deployment publishes on its own. Add `--prune` only when the user asks for it: it deletes every unmanaged web resource of the solution that is not among the files, from the whole environment. Kind `unpublishedChanges` lists other people's drafts in `drafts`: ask before adding `--overwrite-draft`.
 
 ### Publishing
 

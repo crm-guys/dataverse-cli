@@ -79,22 +79,26 @@ Commands: `dv auth login|logout|status`.
 - **Always an explicit client ID.** `Azure.Identity`'s interactive credential falls back to the Azure CLI's client ID when none is set; `dv` always sets one.
 - **No MFA shortcuts.** `dv` does not store MFA seeds, generate one-time codes, or renew sign-ins to outlast the tenant's session policies.
 
-## Phase 3: web resource deployment
+## Phase 3: web resource deployment (deploy and init done)
 
-Ported from the deployment prototype's web resource push:
+Commands: `dv webresource deploy`, `dv webresource init`. Written anew after the example of spkl and XrmSync instead of ported from the deployment prototype.
 
-- Create or update a web resource, deriving its type from the file extension; skip files whose content is unchanged.
-- Treat a script and its localization files as one bundle: sibling `<name>.<LCID>.resx` files are pushed along with the script and wired into its dependency XML. A script that declares a localization resource without the RESX files is an error, not a warning.
-- Additional dependencies with `--depends-on`; add the web resources to the profile's solution.
+- **Two sources.** `dv_sync.json` lists files with the properties of `spkl.json` (`uniquename`, `displayname`, `file`), so that a project moves over with the same names. Without it, a folder is deployed, and the path below the folder is the name. XrmSync always puts `<prefix>_<solution>/` in front, which fits no project that has other names already; `--name-prefix` does that on request.
+- **Language files** hang below the script that uses them (`languagefiles`), or lie next to it in a folder. They become dependencies of the script in `dependencyxml`, which spkl and XrmSync leave to people. The maker portal writes a `libraryUniqueId` of its own there, not the ID of the web resource, so existing entries are found by name. `dv` only adds entries.
+- `dv` does not search scripts for the names of RESX files: whoever writes the list knows them.
+- **Unchanged files are added to the solution too.** spkl skips them, so a file that was in the environment before it was listed never gets into the solution.
+- **`--prune` deletes, nothing else does.** A list often names only a part of what the solution holds.
+- **Drafts:** content is compared with the published and the unpublished version. A draft that equals the file is only published, which completes a deployment whose publish failed.
+- **One change set** creates web resources with IDs chosen by `dv`, links a script to language files created before it in the same set, and takes `MSCRM.SolutionUniqueName` on the create. The dependencies count at once for a new script; a changed `dependencyxml` counts only after publishing.
+- Names may hold `_` and `-`, although the error of Dataverse names only letters, numbers, periods and slashes. A name needs something that looks like a publisher prefix, but no publisher has to have it.
+- JSON has no web resource type. `dv` deploys listed `.json` files as scripts, as Microsoft's own are.
 
-Changes while porting:
+Still open:
 
-- **Folder deployment:** map a local folder to a name prefix (for example `dist/` to `cg_/`) and deploy all changed files in one run, publishing once at the end.
-- An optional mapping file in the repository for projects whose layout does not follow the folder convention.
-- Delete web resources that no longer exist locally only with an explicit `--prune`.
-- Refuse to replace a web resource whose draft differs from the published version, as `dv record update` does, unless `--overwrite-draft` is given.
-
-Commands: `dv webresource deploy|list|get|delete`.
+- `dv webresource list|get|delete`.
+- A watch mode that deploys files as they change.
+- With `--prune`, Dataverse refuses to delete a language file that a script was linked to earlier. Removing the link and deleting the file cannot be one change set, because the link counts until the script is published.
+- TypeScript definitions for tables and forms, and an npm package with the runtime library for them.
 
 ## Phase 6: schema and data commands (done)
 
@@ -176,7 +180,6 @@ New, not ported:
 
 What it does not have yet, and what phase 4 still requires:
 
-- Web resource deployment (phase 3).
 - `dv`'s own app registration: interactive sign-in needs `--client-id`, for example `--client-id sdk-sample`. Because there is no default client ID yet, adding one later makes no tenant approve again.
 - The rest of phase 4's list: integration tests, real use in a pipeline, security review, guides and a package icon.
 

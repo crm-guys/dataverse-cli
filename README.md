@@ -1,8 +1,8 @@
 # dataverse-cli
 
-`dv` is a command-line tool for Microsoft Dataverse. It works with solutions, tables, columns, choices, plugins and records, from a developer workstation or a CI/CD pipeline. Deployment of web resources is planned.
+`dv` is a command-line tool for Microsoft Dataverse. It works with solutions, tables, columns, choices, plugins, web resources and records, from a developer workstation or a CI/CD pipeline.
 
-> **Status:** early version, before 1.0. Profiles, sign-in, publishers, solutions, tables, columns, choices, plugins, records and publishing work. Commands, options and `--json` output may still change in any release until 1.0. `dv` has no app registration of its own yet, so interactive sign-in needs `--client-id` (see [Authentication](#authentication)). See the [roadmap](https://github.com/crm-guys/dataverse-cli/blob/main/docs/roadmap.md) for what is planned.
+> **Status:** early version, before 1.0. Profiles, sign-in, publishers, solutions, tables, columns, choices, plugins, web resources, records and publishing work. Commands, options and `--json` output may still change in any release until 1.0. `dv` has no app registration of its own yet, so interactive sign-in needs `--client-id` (see [Authentication](#authentication)). See the [roadmap](https://github.com/crm-guys/dataverse-cli/blob/main/docs/roadmap.md) for what is planned.
 
 ## Install
 
@@ -295,6 +295,70 @@ These declarations exist only in code. To read them, `dv` loads the assembly and
 
 `dv plugin` is based on the ideas of [XrmSync](https://github.com/context-and-oss/XrmSync) and Daxif; see [THIRD-PARTY-NOTICES.md](https://github.com/crm-guys/dataverse-cli/blob/main/THIRD-PARTY-NOTICES.md).
 
+### Web resources
+
+```powershell
+dv webresource init                                          # create dv_sync.json with an example entry
+dv webresource init dist                                     # create it with the files of a folder
+dv webresource deploy --dry-run                              # show the changes, make none
+dv webresource deploy                                        # deploy the files in dv_sync.json
+dv webresource deploy dist --solution contoso_core           # deploy every web resource of a folder, without dv_sync.json
+```
+
+`dv webresource deploy` uploads the files whose content differs from the environment, adds all of them to the solution and publishes what changed. It takes them from one of two places.
+
+**A list.** `dv_sync.json` names each file:
+
+```json
+{
+  "solution": "contoso_core",
+  "webresources": {
+    "files": [
+      {
+        "uniquename": "cts_/scripts/account.js",
+        "displayname": "Account form",
+        "file": "dist/cts_/scripts/account.js",
+        "languagefiles": [
+          {
+            "uniquename": "cts_/strings/account.1031.resx",
+            "file": "dist/cts_/strings/account.1031.resx"
+          },
+          {
+            "uniquename": "cts_/strings/account.1033.resx",
+            "file": "dist/cts_/strings/account.1033.resx"
+          }
+        ]
+      },
+      {
+        "uniquename": "cts_/images/logo.svg",
+        "file": "dist/cts_/images/logo.svg"
+      }
+    ]
+  }
+}
+```
+
+| Property | Meaning |
+|---|---|
+| `uniquename` | The name of the web resource. Required |
+| `file` | The local file, relative to `dv_sync.json`. Required |
+| `displayname` | Without it, a new web resource gets its unique name, and an existing one keeps the display name it has |
+| `languagefiles` | The RESX files a script takes its strings from. Several scripts can list the same one |
+| `language` | The language code of a language file. Without it, the number in the name counts, such as `.1031.resx` |
+
+`solution` is optional; `--solution` wins over it, and without both the profile's solution is used. Comments are allowed.
+
+**A folder.** Every web resource below the folder is deployed, and its path below the folder is its name: `dist/cts_/scripts/account.js` becomes `cts_/scripts/account.js`. For a folder without a `cts_` folder in it, `--name-prefix cts_/` puts the prefix in front. `account.1031.resx` next to `account.js` is a language file of that script. `.json` files are left out, because build tools write their own; list them in `dv_sync.json` to deploy them.
+
+- **Language files** are set as dependencies of the script. Without that, `Xrm.Utility.getResourceString` does not find the strings at run time. It looks for the language by the number in the name, so keep the number there. Dependencies that a script has already stay.
+- **Checked first.** A missing file, an unknown extension or a wrong entry stops the deployment before the first write, and the message lists all of them. So do new names with characters that Dataverse refuses, such as spaces and umlauts.
+- **One transaction.** All writes are sent as one change set, and Dataverse undoes all of them when one fails. Only a deployment with more than 1,000 writes or 64 MB of content is split, and `dv` says so.
+- **Drafts.** When the content of a web resource has unpublished changes that differ from the file, the deployment fails with kind `unpublishedChanges` before it changes anything. `--overwrite-draft` replaces them.
+- **Deleting.** Web resources that are in the solution but not among the files stay and are listed under `kept`. `--prune` deletes the unmanaged ones, from the environment and not only from the solution. Dataverse refuses to delete one that is still in use, for example a language file that a script is linked to.
+- **Managed** web resources can be changed too; the change then lies on top of the managed solution, and `dv` says so.
+
+`dv webresource` is based on the ideas of [XrmSync](https://github.com/context-and-oss/XrmSync) and [spkl](https://github.com/scottdurow/SparkleXrm).
+
 ### Labels and languages
 
 Every option that takes a label (`--display-name`, `--plural-name`, `--description`, `--true-label`, `--false-label`, `--option`) takes all its languages in one value: the text in the default language first, then translations after `|` as `<lcid>=<text>`. A backslash escapes `|` and itself.
@@ -399,7 +463,7 @@ The `kind` of the error object says what failed:
 | `configuration` | 2 | Environment variables are missing or invalid; `variables` names them |
 | `profile` | 1 | No profile is selected, or the selected one does not exist |
 | `conflict` | 1 | A table, column or choice to create exists as a different kind of component |
-| `unpublishedChanges` | 1 | `dv record update` would replace a draft of a form, view, chart or web resource that differs from the published version; `table`, `id`, `name` and `columns` describe it |
+| `unpublishedChanges` | 1 | `dv record update` or `dv webresource deploy` would replace a draft of a form, view, chart or web resource that differs from the published version; `table`, `id`, `name` and `columns` describe it, and `drafts` lists every one when there are several |
 | `signInRequired` | 1 | The profile has not signed in, or its sign-in has expired; run `dv auth login` |
 | `signInCancelled` | 1 | The sign-in was cancelled in the browser |
 | `approvalRequired` | 1 | The tenant has not approved the app; `adminConsentUrl` and `loginCommand` are the ways out |
