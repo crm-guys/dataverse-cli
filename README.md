@@ -2,7 +2,7 @@
 
 `dv` is a command-line tool for Microsoft Dataverse. It works with solutions, tables, columns, choices, plugins, web resources, form scripts, model-driven apps and records, and generates TypeScript declarations, from a developer workstation or a CI/CD pipeline.
 
-> **Status:** early version, before 1.0. Profiles, sign-in, publishers, solutions, tables, columns, choices, plugins, web resources, form scripts, views and forms of model-driven apps, TypeScript declarations, records and publishing work. Commands, options and `--json` output may still change in any release until 1.0. `dv` has no app registration of its own yet, so interactive sign-in needs `--client-id` (see [Authentication](#authentication)). See the [roadmap](https://github.com/crm-guys/dataverse-cli/blob/main/docs/roadmap.md) for what is planned.
+> **Status:** early version, before 1.0. Profiles, sign-in, publishers, solutions, tables, columns, choices, plugins, web resources, form scripts, views, forms and site maps of model-driven apps, TypeScript declarations, records and publishing work. Commands, options and `--json` output may still change in any release until 1.0. `dv` has no app registration of its own yet, so interactive sign-in needs `--client-id` (see [Authentication](#authentication)). See the [roadmap](https://github.com/crm-guys/dataverse-cli/blob/main/docs/roadmap.md) for what is planned.
 
 ## Install
 
@@ -263,7 +263,7 @@ dv publish --app cts_sales                    # a model-driven app, by its uniqu
 dv publish --all                              # all customizations, as a system job that dv waits for
 ```
 
-Changes to forms, views, labels and web resources reach users only once they are published, and a solution export contains only published customizations. Forms, views, columns and ribbon changes are published through their table: `dv publish --table account` publishes every unpublished change to account, including those of other people. A model-driven app is published on its own with `--app`; that takes every unpublished change to the app live, but not the drafts of its forms and views. Dataverse validates the app first and refuses to publish one with errors, such as one without a site map (`0x80050114`). `dv publish` checks that every table, choice, web resource and app exists, then publishes them in one request.
+Changes to forms, views, labels and web resources reach users only once they are published, and a solution export contains only published customizations. Forms, views, columns and ribbon changes are published through their table: `dv publish --table account` publishes every unpublished change to account, including those of other people. A model-driven app is published on its own with `--app`; that takes every unpublished change to the app and its site map live, but not the drafts of its forms and views. Dataverse validates the app first and refuses to publish one with errors, such as one without a site map (`0x80050114`). `dv publish` checks that every table, choice, web resource and app exists, then publishes them in one request.
 
 Before it publishes, `dv publish` lists the drafts that go live: forms, views and charts of each table, and each web resource, whose unpublished version differs from the published one. `--dry-run` stops there. With `--json`, the list is `drafts`, each with `kind` (`form`, `view`, `chart` or `webResource`), `id`, `name`, `table` and the `changed` columns (`formxml`; `fetchxml` and `layoutxml`; `datadescription` and `presentationdescription`; `content`). The list leaves out drafts of columns, table properties, the ribbon, choices and apps; `draftsCover` names the kinds it covers. Dataverse returns a published form with its labels in your language only, so a draft that changes labels in other languages alone is not listed. `--all` can take several minutes in a large environment, longer than a request stays open, so it runs as a system job and `dv` checks every 5 seconds whether the job is done. Dataverse runs one customization at a time. While another one runs, such as a solution import or someone else's publish, `dv publish` waits and tries again for about 10 minutes before it gives up.
 
@@ -399,9 +399,33 @@ dv publish --app cts_sales                                         # take the ch
 
 - **The first one hides the others.** An app that selects no views of a table shows all of them. Once it selects one, it shows only that one. The result lists the views that disappear this way under `hidden`, with their IDs, so that you can add those you want to keep. Forms work the same way. `dv` compares only views or forms of the same type, such as main forms with main forms.
 - **A second run changes nothing.** What the app holds already is listed under `unchanged`.
-- **The table has to be in the app.** When it is missing, the view or form is added all the same, and `missingTables` names the table. Add it in the app designer.
+- **The table has to be in the app.** When it is missing, the view or form is added all the same, and `missingTables` names the table. Add it with `dv app sitemap add-subarea --table`, see [Site maps](#site-maps).
 - **Drafts.** The change builds on the unpublished version of the app and is saved as a draft. Publishing the app also takes live what others changed in it.
 - **Managed** apps can be changed too; the change then lies on top of the managed solution, and `dv` says so.
+
+### Site maps
+
+```powershell
+dv app sitemap show --app cts_sales                       # areas, groups and subareas with their IDs
+dv app sitemap create --app cts_sales --table account     # only for an app without a site map
+dv app sitemap add-group --app cts_sales --area main_area --id cts_projects --title "Projects|1031=Projekte"
+dv app sitemap add-subarea --app cts_sales --group cts_projects --table cts_project
+dv app sitemap add-subarea --app cts_sales --after cts_project --url https://contoso.com/help --id cts_help --title Help
+dv app sitemap move --app cts_sales --id cts_help --id cts_project --to cts_projects      # sort: first cts_help, then cts_project
+dv app sitemap set-title --app cts_sales --id cts_help --title "Support|1031=Hilfe"
+dv app sitemap remove --app cts_sales --id cts_help
+dv publish --app cts_sales                                # take the changes live
+```
+
+The site map is the navigation of an app. It has areas, areas hold groups, and groups hold subareas, which open a page: a table (`--table`), a dashboard (`--dashboard`, by its ID), a web resource (`--web-resource`) or a web address (`--url`). Commands name an entry by its ID, which `show` lists. Every command that changes something has `--dry-run`.
+
+- **Create.** Dataverse does not publish an app without a site map and does not save an empty one. `create` therefore adds one area, one group and one subarea; `--area`, `--area-title`, `--group` and `--group-title` replace the defaults `main_area`, `main_group` and the name of the app. The site map goes to the solution in `--solution`, by default the profile's.
+- **Sort.** `move` takes `--before`, `--after` or `--to`, which puts entries at the end of an area or group. With several `--id`, the entries end up next to each other in the order given. `add-group` and `add-subarea` take `--before` and `--after` too, instead of `--area` or `--group`.
+- **Tables come along.** A new subarea adds its table to the app when it is missing there, and `addedTable` names it. Removing the subarea leaves the table in the app.
+- **A second run changes nothing.** An entry whose ID exists already is left as it is; `differences` says what it has otherwise than asked for.
+- **Titles** take translations, as other labels do. A subarea without a title shows the plural name of its table.
+- **Remove.** An area or group that is not empty needs `--with-contents`. The last subarea cannot be removed.
+- **Drafts.** Changes build on the unpublished version and are saved as a draft. Site maps of Microsoft can have entries that show only under a condition. Dataverse leaves those out of a draft, so `dv` changes such a site map only while it has no draft: publish the app after each change.
 
 ### TypeScript
 

@@ -93,7 +93,7 @@ public sealed class AppCommandTests : IDisposable
             [
                 "App 'cts_sales' holds view 'All Accounts' of table 'account' already; left it unchanged.",
                 "Would add view 'Open Accounts' of table 'account' to app 'cts_sales'.",
-                "App 'cts_sales' does not hold table 'account' itself. Add the table in the app designer.",
+                "App 'cts_sales' does not hold table 'account' itself. Add it with: dv app sitemap add-subarea --app cts_sales --table account --group <id>",
             ],
             Lines(result));
     }

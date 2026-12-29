@@ -12,9 +12,10 @@ internal static class AppCommands
     /// <param name="services">The services of the run.</param>
     /// <returns>The command.</returns>
     internal static Command Create(GlobalOptions globals, IServiceProvider services) =>
-        new("app", "Add views and forms to model-driven apps.")
+        new("app", "Add views and forms to model-driven apps, and manage their site maps.")
         {
             AddComponent(globals, services),
+            SiteMapCommands.Create(globals, services),
         };
 
     /// <summary>Creates the option that names an app.</summary>
@@ -99,7 +100,7 @@ internal static class AppCommands
 
         foreach (var table in change.MissingTables)
         {
-            output.WriteLine($"App '{app}' does not hold table '{table}' itself. Add the table in the app designer.");
+            output.WriteLine($"App '{app}' does not hold table '{table}' itself. Add it with: dv app sitemap add-subarea --app {app} --table {table} --group <id>");
         }
 
         if (change.Hidden.Count > 0)

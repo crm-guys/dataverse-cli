@@ -6,9 +6,10 @@ description: >
   components of a solution or adding existing forms, views, web resources, tables or columns to it;
   deploying plugin assemblies with their steps and custom APIs, or web resources (scripts, RESX,
   images) from files; adding scripts to forms and registering their functions for form events;
-  adding views or forms to model-driven apps; generating TypeScript declarations for form scripts;
-  publishing customizations or apps; querying, creating or updating records; scripting dv in a
-  pipeline; or reporting a dv bug or missing feature.
+  adding views or forms to model-driven apps, or creating, changing and sorting their site maps
+  (navigation); generating TypeScript declarations for form scripts; publishing customizations or
+  apps; querying, creating or updating records; scripting dv in a pipeline; or reporting a dv bug or
+  missing feature.
 ---
 
 # Dataverse with `dv`
@@ -122,7 +123,9 @@ Run with `--dry-run --json` first and show the user `changes`. With `hadDraft` t
 
 A new view or form shows up in an app that selects its views or forms individually only after `dv app add-component --app <unique-name> --view <id>` (or `--form <id>`) and `dv publish --app <unique-name>`. Find the unique name with `dv record query --table appmodule --select name,uniquename`, the IDs as described under Existing components.
 
-Run with `--dry-run --json` first. `hidden` lists the views or forms that the app shows now, because it selects none of that type, and no longer shows once it is published: show them to the user and ask which ones to keep, then add those in the same command. `missingTables` names tables that are not in the app; the user adds them in the app designer. The command saves a draft: offer to publish the app, and say that this also takes other unpublished changes to the app live, which `dv` does not list.
+Run with `--dry-run --json` first. `hidden` lists the views or forms that the app shows now, because it selects none of that type, and no longer shows once it is published: show them to the user and ask which ones to keep, then add those in the same command. `missingTables` names tables that are not in the app; `dv app sitemap add-subarea --table <table>` adds one together with its navigation entry. The command saves a draft: offer to publish the app, and say that this also takes other unpublished changes to the app live, which `dv` does not list.
+
+The site map is the navigation of the app. Read it with `dv app sitemap show --app <unique-name> --json` before you change it: every other command names areas, groups and subareas by the IDs it lists. Sort with one `move` that names all entries in their new order, `--id <first> --id <second> … --to <group>`, not with one call per entry. Give new entries an ID with the publisher's prefix. An app cannot be published without a site map; `dv app sitemap create` makes one. Before `remove --with-contents`, show the user what is in the entry. If a change fails because the draft has conditional entries, offer to publish the app first; do not work around it by writing `sitemapxml` with `dv record`, which would delete those entries.
 
 ### TypeScript declarations
 
