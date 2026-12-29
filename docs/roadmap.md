@@ -99,6 +99,18 @@ Still open:
 - A watch mode that deploys files as they change.
 - With `--prune`, Dataverse refuses to delete a language file that a script was linked to earlier. Removing the link and deleting the file cannot be one change set, because the link counts until the script is published.
 
+## Form scripts (done)
+
+Commands: `dv form add-library`, `add-handler`, `remove-library`, `remove-handler`. New, not ported.
+
+- **Commands, not a list.** Registrations are not part of `dv_sync.json`, and `dv webresource deploy` does not touch forms.
+- **Only `formLibraries` and `Handlers` change.** Handlers of Microsoft are under `InternalHandlers` of the same event. Parsing and writing the `formxml` of 73 forms of four system tables gave back the same text for each.
+- **Events** are those the form editor offers for a form, a column and a tab. In the `formxml`, a tab event is inside its `tab`, the other three are below `form`.
+- **Function and script identify a handler,** so the same function cannot be registered twice for one event with different parameters.
+- **No protection against parallel changes.** Two commands that changed the same form at the same time both succeeded, and one change was lost. `If-Match` does not help: for a form, Dataverse compares it with the version of the published record, also when a draft exists, so a draft saved in between goes unnoticed. Two forms of one table changed at the same time failed once with a duplicate key (`0x80073002`) and worked when run again.
+- **An unknown table** in a filter on `objecttypecode` fails with `0x80041102` instead of an empty result, so the table is read first.
+- **The solution is left alone,** unlike with `dv column update`: the change is a draft of a form that is often in a solution already.
+
 ## TypeScript declarations (done)
 
 Commands: `dv typescript generate`, `dv typescript init`. A port of XrmDefinitelyTyped 6.6.1, which needs .NET Framework, Windows and a sign-in of its own.

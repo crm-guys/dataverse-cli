@@ -1,8 +1,8 @@
 # dataverse-cli
 
-`dv` is a command-line tool for Microsoft Dataverse. It works with solutions, tables, columns, choices, plugins, web resources and records, and generates TypeScript declarations, from a developer workstation or a CI/CD pipeline.
+`dv` is a command-line tool for Microsoft Dataverse. It works with solutions, tables, columns, choices, plugins, web resources, form scripts and records, and generates TypeScript declarations, from a developer workstation or a CI/CD pipeline.
 
-> **Status:** early version, before 1.0. Profiles, sign-in, publishers, solutions, tables, columns, choices, plugins, web resources, TypeScript declarations, records and publishing work. Commands, options and `--json` output may still change in any release until 1.0. `dv` has no app registration of its own yet, so interactive sign-in needs `--client-id` (see [Authentication](#authentication)). See the [roadmap](https://github.com/crm-guys/dataverse-cli/blob/main/docs/roadmap.md) for what is planned.
+> **Status:** early version, before 1.0. Profiles, sign-in, publishers, solutions, tables, columns, choices, plugins, web resources, form scripts, TypeScript declarations, records and publishing work. Commands, options and `--json` output may still change in any release until 1.0. `dv` has no app registration of its own yet, so interactive sign-in needs `--client-id` (see [Authentication](#authentication)). See the [roadmap](https://github.com/crm-guys/dataverse-cli/blob/main/docs/roadmap.md) for what is planned.
 
 ## Install
 
@@ -359,6 +359,33 @@ dv webresource deploy dist --solution contoso_core           # deploy every web 
 
 `dv webresource` is based on the ideas of [XrmSync](https://github.com/context-and-oss/XrmSync) and [spkl](https://github.com/scottdurow/SparkleXrm).
 
+### Form scripts
+
+```powershell
+dv form add-library --table account --form "Information" --library cts_/scripts/account.js
+dv form add-handler --table account --form "Information" --event onload --library cts_/scripts/account.js --function Contoso.Account.onLoad
+dv form add-handler --table account --form "Information" --event onchange --column name --library cts_/scripts/account.js --function Contoso.Account.onNameChange
+dv form add-handler --table account --form "Information" --event tabstatechange --tab details --library cts_/scripts/account.js --function Contoso.Account.onDetails
+dv form remove-handler --table account --form "Information" --event onload --library cts_/scripts/account.js --function Contoso.Account.onLoad
+dv form remove-library --table account --form "Information" --library cts_/scripts/account.js
+dv publish --table account                                   # take the changes live
+```
+
+`dv webresource deploy` uploads a script, `dv form` makes a form use it. `add-library` adds the script to a main or quick create form, and `add-handler` registers one of its functions for an event: `onload`, `onsave`, `onchange` of a column or `tabstatechange` of a tab. `add-handler` also adds the script when the form does not have it yet, so `add-library` is only needed for scripts without handlers, such as XrmQuery.
+
+- **`--form`** takes the name or the ID. Dataverse returns the name in the language of the signed-in user, so use the ID in a pipeline, and when several forms have the name. A deactivated form is found by name only when no active form has it.
+- **A second run changes nothing.** A function counts as registered when the form calls it from the same script on the same event. If its settings are not the ones asked for, `dv` leaves it as it is and lists them under `differences`; remove it and add it again to change them.
+- **Tabs** are named by `--tab` with their name or ID, not their label. The main form that Dataverse creates with a table has a tab without a name; the error for an unknown tab lists its ID.
+- **Order.** Scripts and functions go behind the ones that are there. `add-library --first` puts a script before the others, for a library that they use. A script that is on the form already is not moved.
+- **Parameters.** The function gets the execution context as its first parameter, unless `--no-execution-context` is given. `--parameters "'name', 5"` adds more, written as in JavaScript.
+- **Checked first.** The web resource must exist and be a script, the column or tab must be on the form. `dv` does not look into the script, so a mistyped function name shows only when the form runs.
+- **Drafts.** A change builds on the unpublished version of the form and is saved as a draft. `hadDraft` says whether the form had unpublished changes before: publishing takes those live too.
+- **One after another.** Do not run several `dv form` commands at the same time. Dataverse keeps the version that is saved last, so a change to the same form can get lost although the command succeeded.
+- **Removing** what is not there changes nothing. `remove-library` fails with kind `conflict` while the form still calls functions of the script. The web resource itself stays.
+- **Managed** forms can be changed too; the change then lies on top of the managed solution, and `dv` says so.
+
+`dv form` does not add the form to a solution; `dv solution add-component --form <form-id>` does. Every command has `--dry-run`.
+
 ### TypeScript
 
 ```powershell
@@ -407,7 +434,7 @@ The settings are in the section `typescript` of `dv_sync.json`:
 - **Inactive forms** are left out. Forms of a table with the same type and name are numbered: `Information`, `Information1`.
 - **Files.** `dv` writes only files that changed. In `output`, the folders `Form`, `Web` and `_internal` belong to `dv`, and it deletes declarations in them that are no longer generated. In all other folders it only writes its own files. Commit them, so that a build needs no environment.
 - **Web API 9.2** is the only version that is supported.
-- **XrmQuery at run time.** With `jslib`, `dv` writes `dg.xrmquery.web.js` and `dg.xrmquery.web.min.js`. Deploy one of them and add it to the form before your scripts; `XrmQuery` and `Filter` are then global. A `dg.xrmquery.web.promise.min.js` in the folder is kept up to date too, because forms of older projects load it. XrmQuery uses Web API 9.2 and has no `setApiVersion`. A project that used an older version changes all its forms at once when it deploys the new file.
+- **XrmQuery at run time.** With `jslib`, `dv` writes `dg.xrmquery.web.js` and `dg.xrmquery.web.min.js`. Deploy one of them and add it to the form before your scripts, with `dv form add-library --first`; `XrmQuery` and `Filter` are then global. A `dg.xrmquery.web.promise.min.js` in the folder is kept up to date too, because forms of older projects load it. XrmQuery uses Web API 9.2 and has no `setApiVersion`. A project that used an older version changes all its forms at once when it deploys the new file.
 - **Nothing to install or prepare.** `dv` brings all files along and creates the folders. A new project starts with `dv typescript init` in an empty folder, which also fills in `jslib`.
 
 The declarations and XrmQuery are those of [XrmDefinitelyTyped](https://github.com/context-and-oss/XrmDefinitelyTyped); see [THIRD-PARTY-NOTICES.md](https://github.com/crm-guys/dataverse-cli/blob/main/THIRD-PARTY-NOTICES.md).
@@ -515,7 +542,7 @@ The `kind` of the error object says what failed:
 | `usage` | 2 | The command line or an input value is invalid, for example a refused `--client-id` |
 | `configuration` | 2 | Environment variables are missing or invalid; `variables` names them |
 | `profile` | 1 | No profile is selected, or the selected one does not exist |
-| `conflict` | 1 | A table, column or choice to create exists as a different kind of component |
+| `conflict` | 1 | A table, column or choice to create exists as a different kind of component, or something else blocks the change, such as a function that a form still calls from a script to remove; the message says what |
 | `unpublishedChanges` | 1 | `dv record update` or `dv webresource deploy` would replace a draft of a form, view, chart or web resource that differs from the published version; `table`, `id`, `name` and `columns` describe it, and `drafts` lists every one when there are several |
 | `signInRequired` | 1 | The profile has not signed in, or its sign-in has expired; run `dv auth login` |
 | `signInCancelled` | 1 | The sign-in was cancelled in the browser |

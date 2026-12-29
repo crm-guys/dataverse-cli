@@ -5,9 +5,10 @@ description: >
   choices; managing publishers, solutions, solution versions, profiles or sign-in; listing the
   components of a solution or adding existing forms, views, web resources, tables or columns to it;
   deploying plugin assemblies with their steps and custom APIs, or web resources (scripts, RESX,
-  images) from files; generating TypeScript declarations for form scripts; publishing
-  customizations; querying, creating or updating records; scripting dv in a pipeline; or reporting
-  a dv bug or missing feature.
+  images) from files; adding scripts to forms and registering their functions for form events;
+  generating TypeScript declarations for form scripts; publishing customizations; querying,
+  creating or updating records; scripting dv in a pipeline; or reporting a dv bug or missing
+  feature.
 ---
 
 # Dataverse with `dv`
@@ -111,11 +112,17 @@ A new plugin project takes its base class (`Plugin`, `CustomAPI`) and the regist
 
 Deploy the build output, so build the project first. Run with `--dry-run --json`, show the user `changes` and `kept`, and deploy after they confirm; the deployment publishes on its own. Add `--prune` only when the user asks for it: it deletes every unmanaged web resource of the solution that is not among the files, from the whole environment. Kind `unpublishedChanges` lists other people's drafts in `drafts`: ask before adding `--overwrite-draft`.
 
+### Form scripts
+
+A script that was deployed does nothing until a form uses it. `dv form add-handler` registers a function for an event and adds the script to the form; `dv form add-library` alone is for scripts without handlers, such as XrmQuery, which needs `--first` when the form has scripts already. Take function names from the source of the script, with their namespace: `dv` does not check that they exist. Pass the form's ID when you know it, because names depend on the language of the signed-in user. Run `dv form` commands one after another, never in parallel: of two changes saved at the same time, one gets lost without an error.
+
+Run with `--dry-run --json` first and show the user `changes`. With `hadDraft` true, the form has unpublished changes that go live together with yours: say so. `differences` names settings of an existing registration that are not the ones asked for; `dv` left it alone, so ask before you remove and add it again. `dv form` saves a draft and adds nothing to a solution: offer to publish the table, as described under Publishing, and `dv solution add-component --form` when the solution should carry the form.
+
 ### TypeScript declarations
 
 `dv typescript generate` writes declarations for tables, forms and choices from the section `typescript` of `dv_sync.json`; `dv typescript init` adds the section. It only reads from the environment, so it needs no confirmation, but look at the result with `git diff`: a form or label renamed in the environment renames its type. Run it after changing tables, columns, choices or forms that scripts use, then compile. Never edit files in `Form`, `Web` and `_internal` of the output folder by hand.
 
-Keep `language` as it is: changing it renames types all over the scripts. A table that a script needs and that has no declarations goes into `tables`. With `jslib` in the settings, it also writes XrmQuery as JavaScript, which has to be deployed as a web resource and added to the forms. Before an existing project gets `jslib`, tell the user that all its forms switch to Web API 9.2 with the next deployment.
+Keep `language` as it is: changing it renames types all over the scripts. A table that a script needs and that has no declarations goes into `tables`. With `jslib` in the settings, it also writes XrmQuery as JavaScript, which has to be deployed as a web resource and added to the forms (see Form scripts). Before an existing project gets `jslib`, tell the user that all its forms switch to Web API 9.2 with the next deployment.
 
 ### Publishing
 
@@ -123,7 +130,7 @@ Changed forms, views and web resources reach users only once published. `dv publ
 
 ### Changing forms, views and web resources
 
-Build a new `formxml`, `fetchxml` or web resource `content` from the unpublished version (`dv record query --table systemform --unpublished ...`), not from the published one, which can be older. `dv record update` on such a record fails with kind `unpublishedChanges` when the record has a draft that differs from the published version; `columns` names what differs. Show the user the draft and ask before adding `--overwrite-draft`, which replaces it: it may be someone else's work, or the user's own earlier update.
+Scripts and event handlers of a form are changed with `dv form`, not by hand. For anything else, build a new `formxml`, `fetchxml` or web resource `content` from the unpublished version (`dv record query --table systemform --unpublished ...`), not from the published one, which can be older. `dv record update` on such a record fails with kind `unpublishedChanges` when the record has a draft that differs from the published version; `columns` names what differs. Show the user the draft and ask before adding `--overwrite-draft`, which replaces it: it may be someone else's work, or the user's own earlier update.
 
 ### Deleting
 
@@ -146,7 +153,7 @@ Exit code 2 means the command line or an environment variable is invalid and not
 | `usage` | Fix the command from `--help` of the command |
 | `configuration` | Fix or set the environment variables named in `variables` |
 | `profile` | Pre-flight steps 1 to 3 |
-| `conflict` | Another kind of component has the name: ask for another name. From `dv plugin deploy`: the message says what blocks the deployment; show it to the user |
+| `conflict` | Another kind of component has the name: ask for another name. From `dv plugin deploy`: the message says what blocks the deployment; show it to the user. From `dv form remove-library`: the form still calls the functions the message lists |
 | `signInRequired`, `signInCancelled` | The user runs `dv auth login` |
 | `approvalRequired` | Show `adminConsentUrl` and `loginCommand` |
 | `managedDeviceRequired` | The tenant requires a compliant device; on Windows, the user runs `loginCommand` (`--mode broker`) |
