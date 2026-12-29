@@ -242,7 +242,7 @@ public sealed class PublishServiceTests : IDisposable
     [Fact]
     public void ParameterXml_leaves_out_empty_lists_and_escapes_names()
     {
-        var xml = PublishService.ParameterXml([], ["a<b"], []);
+        var xml = PublishService.ParameterXml([], ["a<b"], [], []);
 
         Assert.Equal("<importexportxml><optionsets><optionset>a&lt;b</optionset></optionsets></importexportxml>", xml);
     }

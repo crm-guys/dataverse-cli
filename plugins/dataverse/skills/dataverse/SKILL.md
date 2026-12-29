@@ -6,9 +6,10 @@ description: >
   components of a solution or adding existing forms, views, web resources, tables or columns to it;
   deploying plugin assemblies with their steps and custom APIs, or web resources (scripts, RESX,
   images) from files; adding scripts to forms and registering their functions for form events;
-  generating TypeScript declarations for form scripts; publishing customizations; querying,
-  creating or updating records; scripting dv in a pipeline; or reporting a dv bug or missing
-  feature.
+  adding views or forms to model-driven apps, or creating, changing and sorting their site maps
+  (navigation); generating TypeScript declarations for form scripts; publishing customizations or
+  apps; querying, creating or updating records; scripting dv in a pipeline; or reporting a dv bug or
+  missing feature.
 ---
 
 # Dataverse with `dv`
@@ -118,6 +119,14 @@ A script that was deployed does nothing until a form uses it. `dv form add-handl
 
 Run with `--dry-run --json` first and show the user `changes`. With `hadDraft` true, the form has unpublished changes that go live together with yours: say so. `differences` names settings of an existing registration that are not the ones asked for; `dv` left it alone, so ask before you remove and add it again. `dv form` saves a draft and adds nothing to a solution: offer to publish the table, as described under Publishing, and `dv solution add-component --form` when the solution should carry the form.
 
+### Model-driven apps
+
+A new view or form shows up in an app that selects its views or forms individually only after `dv app add-component --app <unique-name> --view <id>` (or `--form <id>`) and `dv publish --app <unique-name>`. Find the unique name with `dv record query --table appmodule --select name,uniquename`, the IDs as described under Existing components.
+
+Run with `--dry-run --json` first. `hidden` lists the views or forms that the app shows now, because it selects none of that type, and no longer shows once it is published: show them to the user and ask which ones to keep, then add those in the same command. `missingTables` names tables that are not in the app; `dv app sitemap add-subarea --table <table>` adds one together with its navigation entry. The command saves a draft: offer to publish the app, and say that this also takes other unpublished changes to the app live, which `dv` does not list.
+
+The site map is the navigation of the app. Read it with `dv app sitemap show --app <unique-name> --json` before you change it: every other command names areas, groups and subareas by the IDs it lists. Sort with one `move` that names all entries in their new order, `--id <first> --id <second> … --to <group>`, not with one call per entry. Give new entries an ID with the publisher's prefix. An app cannot be published without a site map; `dv app sitemap create` makes one. Before `remove --with-contents`, show the user what is in the entry. If a change fails because the draft has conditional entries, offer to publish the app first; do not work around it by writing `sitemapxml` with `dv record`, which would delete those entries.
+
 ### TypeScript declarations
 
 `dv typescript generate` writes declarations for tables, forms and choices from the section `typescript` of `dv_sync.json`; `dv typescript init` adds the section. It only reads from the environment, so it needs no confirmation, but look at the result with `git diff`: a form or label renamed in the environment renames its type. Run it after changing tables, columns, choices or forms that scripts use, then compile. Never edit files in `Form`, `Web` and `_internal` of the output folder by hand.
@@ -126,7 +135,7 @@ Keep `language` as it is: changing it renames types all over the scripts. A tabl
 
 ### Publishing
 
-Changed forms, views and web resources reach users only once published. `dv publish --table <table>` publishes every unpublished change to that table, also other people's work in progress. Before you show the command, run it with `--dry-run --json` and show the user the `drafts` it lists, pointing out any that are not theirs; say that drafts of columns, table properties, the ribbon and choices are not listed. After publishing, report the `drafts` of the result as what went live. Prefer `--table`, `--choice` and `--web-resource` over `--all`, which publishes the whole environment and can take many minutes; use `--all` only when the user asks for it. While another publish or import runs, `dv publish` waits on its own for about 10 minutes: do not start it a second time. New tables, columns and choices need no publishing.
+Changed forms, views and web resources reach users only once published. `dv publish --table <table>` publishes every unpublished change to that table, also other people's work in progress. Before you show the command, run it with `--dry-run --json` and show the user the `drafts` it lists, pointing out any that are not theirs; say that drafts of columns, table properties, the ribbon, choices and apps are not listed. After publishing, report the `drafts` of the result as what went live. Prefer `--table`, `--choice`, `--web-resource` and `--app` over `--all`, which publishes the whole environment and can take many minutes; use `--all` only when the user asks for it. While another publish or import runs, `dv publish` waits on its own for about 10 minutes: do not start it a second time. New tables, columns and choices need no publishing.
 
 ### Changing forms, views and web resources
 
