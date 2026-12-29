@@ -1,8 +1,8 @@
 # dataverse-cli
 
-`dv` is a command-line tool for Microsoft Dataverse. It works with solutions, tables, columns, choices, plugins, web resources, form scripts and records, and generates TypeScript declarations, from a developer workstation or a CI/CD pipeline.
+`dv` is a command-line tool for Microsoft Dataverse. It works with solutions, tables, columns, choices, plugins, web resources, form scripts, model-driven apps and records, and generates TypeScript declarations, from a developer workstation or a CI/CD pipeline.
 
-> **Status:** early version, before 1.0. Profiles, sign-in, publishers, solutions, tables, columns, choices, plugins, web resources, form scripts, TypeScript declarations, records and publishing work. Commands, options and `--json` output may still change in any release until 1.0. `dv` has no app registration of its own yet, so interactive sign-in needs `--client-id` (see [Authentication](#authentication)). See the [roadmap](https://github.com/crm-guys/dataverse-cli/blob/main/docs/roadmap.md) for what is planned.
+> **Status:** early version, before 1.0. Profiles, sign-in, publishers, solutions, tables, columns, choices, plugins, web resources, form scripts, views and forms of model-driven apps, TypeScript declarations, records and publishing work. Commands, options and `--json` output may still change in any release until 1.0. `dv` has no app registration of its own yet, so interactive sign-in needs `--client-id` (see [Authentication](#authentication)). See the [roadmap](https://github.com/crm-guys/dataverse-cli/blob/main/docs/roadmap.md) for what is planned.
 
 ## Install
 
@@ -257,14 +257,15 @@ A component the solution holds already, on its own or through its table with all
 
 ```powershell
 dv publish --table account --dry-run          # list the drafts that would go live, publish nothing
-dv publish --table account                    # repeat --table, --choice and --web-resource as needed
+dv publish --table account                    # repeat --table, --choice, --web-resource and --app as needed
 dv publish --web-resource cts_/main.js --choice cts_priority
+dv publish --app cts_sales                    # a model-driven app, by its unique name
 dv publish --all                              # all customizations, as a system job that dv waits for
 ```
 
-Changes to forms, views, labels and web resources reach users only once they are published, and a solution export contains only published customizations. Forms, views, columns and ribbon changes are published through their table: `dv publish --table account` publishes every unpublished change to account, including those of other people. `dv publish` checks that every table, choice and web resource exists, then publishes them in one request.
+Changes to forms, views, labels and web resources reach users only once they are published, and a solution export contains only published customizations. Forms, views, columns and ribbon changes are published through their table: `dv publish --table account` publishes every unpublished change to account, including those of other people. A model-driven app is published on its own with `--app`; that takes every unpublished change to the app live, but not the drafts of its forms and views. Dataverse validates the app first and refuses to publish one with errors, such as one without a site map (`0x80050114`). `dv publish` checks that every table, choice, web resource and app exists, then publishes them in one request.
 
-Before it publishes, `dv publish` lists the drafts that go live: forms, views and charts of each table, and each web resource, whose unpublished version differs from the published one. `--dry-run` stops there. With `--json`, the list is `drafts`, each with `kind` (`form`, `view`, `chart` or `webResource`), `id`, `name`, `table` and the `changed` columns (`formxml`; `fetchxml` and `layoutxml`; `datadescription` and `presentationdescription`; `content`). The list leaves out drafts of columns, table properties, the ribbon and choices, which Dataverse does not show this way; `draftsCover` names the kinds it covers. Dataverse returns a published form with its labels in your language only, so a draft that changes labels in other languages alone is not listed. `--all` can take several minutes in a large environment, longer than a request stays open, so it runs as a system job and `dv` checks every 5 seconds whether the job is done. Dataverse runs one customization at a time. While another one runs, such as a solution import or someone else's publish, `dv publish` waits and tries again for about 10 minutes before it gives up.
+Before it publishes, `dv publish` lists the drafts that go live: forms, views and charts of each table, and each web resource, whose unpublished version differs from the published one. `--dry-run` stops there. With `--json`, the list is `drafts`, each with `kind` (`form`, `view`, `chart` or `webResource`), `id`, `name`, `table` and the `changed` columns (`formxml`; `fetchxml` and `layoutxml`; `datadescription` and `presentationdescription`; `content`). The list leaves out drafts of columns, table properties, the ribbon, choices and apps; `draftsCover` names the kinds it covers. Dataverse returns a published form with its labels in your language only, so a draft that changes labels in other languages alone is not listed. `--all` can take several minutes in a large environment, longer than a request stays open, so it runs as a system job and `dv` checks every 5 seconds whether the job is done. Dataverse runs one customization at a time. While another one runs, such as a solution import or someone else's publish, `dv publish` waits and tries again for about 10 minutes before it gives up.
 
 ### Plugins
 
@@ -385,6 +386,22 @@ dv publish --table account                                   # take the changes 
 - **Managed** forms can be changed too; the change then lies on top of the managed solution, and `dv` says so.
 
 `dv form` does not add the form to a solution; `dv solution add-component --form <form-id>` does. Every command has `--dry-run`.
+
+### Model-driven apps
+
+```powershell
+dv app add-component --app cts_sales --view <view-id> --dry-run    # show what would change, change nothing
+dv app add-component --app cts_sales --view <view-id> --form <form-id>
+dv publish --app cts_sales                                         # take the change live
+```
+
+`dv app add-component` adds existing system views and forms, dashboards included, to a model-driven app. Repeat `--view` and `--form` for more than one; all of them go into one request. `--app` takes the unique name; the error for an unknown app lists the ones there are. See [Existing components](#existing-components) for how to find the ID of a view or form.
+
+- **The first one hides the others.** An app that selects no views of a table shows all of them. Once it selects one, it shows only that one. The result lists the views that disappear this way under `hidden`, with their IDs, so that you can add those you want to keep. Forms work the same way. `dv` compares only views or forms of the same type, such as main forms with main forms.
+- **A second run changes nothing.** What the app holds already is listed under `unchanged`.
+- **The table has to be in the app.** When it is missing, the view or form is added all the same, and `missingTables` names the table. Add it in the app designer.
+- **Drafts.** The change builds on the unpublished version of the app and is saved as a draft. Publishing the app also takes live what others changed in it.
+- **Managed** apps can be changed too; the change then lies on top of the managed solution, and `dv` says so.
 
 ### TypeScript
 

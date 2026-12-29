@@ -48,7 +48,7 @@ internal static class CliApp
     private static RootCommand CreateRootCommand(IServiceProvider services, GlobalOptions globals)
     {
         var root = new RootCommand(
-            "Command-line tool for Microsoft Dataverse: work with solutions, tables, columns, choices, plugins, web resources, form scripts and records, and generate TypeScript declarations, from a workstation or a pipeline.")
+            "Command-line tool for Microsoft Dataverse: work with solutions, tables, columns, choices, plugins, web resources, form scripts, model-driven apps and records, and generate TypeScript declarations, from a workstation or a pipeline.")
         {
             InitCommand.Create(globals, services),
             ProfileCommands.Create(globals, services),
@@ -62,6 +62,7 @@ internal static class CliApp
             PluginCommands.Create(globals, services),
             WebResourceCommands.Create(globals, services),
             FormCommands.Create(globals, services),
+            AppCommands.Create(globals, services),
             TypeScriptCommands.Create(globals, services),
             PublishCommand.Create(globals, services),
             RecordCommands.Create(globals, services),

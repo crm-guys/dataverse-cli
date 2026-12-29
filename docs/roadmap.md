@@ -111,6 +111,20 @@ Commands: `dv form add-library`, `add-handler`, `remove-library`, `remove-handle
 - **An unknown table** in a filter on `objecttypecode` fails with `0x80041102` instead of an empty result, so the table is read first.
 - **The solution is left alone,** unlike with `dv column update`: the change is a draft of a form that is often in a solution already.
 
+## Model-driven apps (views and forms done)
+
+Commands: `dv app add-component`, `dv publish --app`. New, not ported.
+
+- **Components belong to one version of an app.** `appmodulecomponent` refers to `appmoduleidunique`, not to `appmoduleid`, and also holds the components of old versions: 359 versions of 27 apps in one development environment. `dv` reads the app through `RetrieveUnpublishedMultiple` and takes the components of that version. `RetrieveUnpublishedMultiple` on `appmodulecomponent` itself fails with `0x80060888`.
+- **What gets hidden is compared by type.** Microsoft documents that an app without selected forms or views of a table shows all of them, and does not mention types. But apps of Microsoft select only quick view forms or only quick create forms for some tables, which would leave these tables without a main form if types did not count.
+- **Publishing validates the app.** An app without a site map fails with `0x80050114`, and the message does not name the cause; the function `ValidateApp` does. A view whose table is not in the app is only a warning there.
+- **Dashboards** are forms with the table `none`.
+
+Still open:
+
+- Adding tables and charts, and removing components.
+- Naming the validation errors when `dv publish --app` fails.
+
 ## TypeScript declarations (done)
 
 Commands: `dv typescript generate`, `dv typescript init`. A port of XrmDefinitelyTyped 6.6.1, which needs .NET Framework, Windows and a sign-in of its own.

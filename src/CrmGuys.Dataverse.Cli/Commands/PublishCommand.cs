@@ -19,6 +19,7 @@ internal static class PublishCommand
             "logical-name");
         var choices = Names("--choice", "The name of a global choice. Repeat for more choices.", "name");
         var webResources = Names("--web-resource", "The name of a web resource, such as cts_/scripts/main.js. Repeat for more web resources.", "name");
+        var apps = Names("--app", "The unique name of a model-driven app, such as cts_sales. Repeat for more apps.", "unique-name");
         var all = new Option<bool>("--all")
         {
             Description = "Publish all customizations of the environment. Runs as a system job, which dv waits for.",
@@ -30,10 +31,10 @@ internal static class PublishCommand
         var command = new Command(
             "publish",
             "Publish customizations, so that apps show them and solution exports contain them. "
-                + "Lists the drafts of forms, views, charts and web resources that go live; drafts of columns, table properties, the ribbon and choices are not listed. "
+                + "Lists the drafts of forms, views, charts and web resources that go live; drafts of columns, table properties, the ribbon, choices and apps are not listed. "
                 + $"While another customization runs in the environment, such as a solution import, keeps trying for about {PublishService.LockWaitLimit.TotalMinutes:0} minutes.")
         {
-            tables, choices, webResources, all, dryRun,
+            tables, choices, webResources, apps, all, dryRun,
         };
         command.SetHandler(globals, services, async (context, cancellationToken) =>
         {
@@ -42,13 +43,14 @@ internal static class PublishCommand
                 Tables = context.ParseResult.GetValue(tables) ?? [],
                 Choices = context.ParseResult.GetValue(choices) ?? [],
                 WebResources = context.ParseResult.GetValue(webResources) ?? [],
+                Apps = context.ParseResult.GetValue(apps) ?? [],
             };
-            var named = request.Tables.Count + request.Choices.Count + request.WebResources.Count;
+            var named = request.Tables.Count + request.Choices.Count + request.WebResources.Count + request.Apps.Count;
             var publishAll = context.ParseResult.GetValue(all);
             var preview = context.ParseResult.GetValue(dryRun);
             if (publishAll && named > 0)
             {
-                throw new InputException("--all publishes everything: leave out --table, --choice and --web-resource.");
+                throw new InputException("--all publishes everything: leave out --table, --choice, --web-resource and --app.");
             }
 
             if (publishAll && preview)
@@ -58,7 +60,7 @@ internal static class PublishCommand
 
             if (!publishAll && named == 0)
             {
-                throw new InputException("Name what to publish with --table, --choice or --web-resource, or publish everything with --all.");
+                throw new InputException("Name what to publish with --table, --choice, --web-resource or --app, or publish everything with --all.");
             }
 
             var service = new PublishService(context.Connect(context.RequireTarget())) { Notice = context.Notice };
@@ -73,6 +75,7 @@ internal static class PublishCommand
                         tables = Array.Empty<string>(),
                         choices = Array.Empty<string>(),
                         webResources = Array.Empty<string>(),
+                        apps = Array.Empty<string>(),
                         systemJobId = (Guid?)job,
                         drafts = (IReadOnlyList<Draft>?)null,
                         draftsCover = DraftService.Kinds,
@@ -92,6 +95,7 @@ internal static class PublishCommand
                     result.Tables,
                     result.Choices,
                     result.WebResources,
+                    result.Apps,
                     systemJobId = (Guid?)null,
                     drafts = (IReadOnlyList<Draft>?)result.Drafts,
                     draftsCover = DraftService.Kinds,
@@ -130,9 +134,9 @@ internal static class PublishCommand
             table.Write(output);
         }
 
-        if (result.Tables.Count + result.Choices.Count > 0)
+        if (result.Tables.Count + result.Choices.Count + result.Apps.Count > 0)
         {
-            output.WriteLine("Drafts of columns, table properties, the ribbon and choices are not listed.");
+            output.WriteLine("Drafts of columns, table properties, the ribbon, choices and apps are not listed.");
         }
     }
 
@@ -149,6 +153,7 @@ internal static class PublishCommand
         var items = result.Tables.Select(t => $"table '{t}'")
             .Concat(result.Choices.Select(c => $"choice '{c}'"))
             .Concat(result.WebResources.Select(w => $"web resource '{w}'"))
+            .Concat(result.Apps.Select(a => $"app '{a}'"))
             .ToList();
         return items.Count == 1 ? items[0] : $"{string.Join(", ", items[..^1])} and {items[^1]}";
     }

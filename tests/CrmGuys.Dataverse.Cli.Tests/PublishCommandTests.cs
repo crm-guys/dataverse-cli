@@ -57,9 +57,25 @@ public sealed class PublishCommandTests : IDisposable
             [
                 "Published table 'account'.",
                 "No drafts of forms, views, charts or web resources went live.",
-                "Drafts of columns, table properties, the ribbon and choices are not listed.",
+                "Drafts of columns, table properties, the ribbon, choices and apps are not listed.",
             ],
             output.TrimEnd().Split(Environment.NewLine));
+    }
+
+    [Fact]
+    public async Task Publish_publishes_an_app_by_its_unique_name()
+    {
+        const string AppId = "30000000-0000-0000-0000-000000000001";
+        _dv.Http.Respond(HttpStatusCode.OK, Page(DraftResponses.Record(
+                ("appmoduleid", AppId), ("appmoduleidunique", AppId), ("uniquename", "cts_sales"), ("name", "Sales"), ("ismanaged", false))))
+            .Respond(HttpStatusCode.NoContent);
+
+        var json = (await _dv.RunOkAsync("publish", "--app", "CTS_Sales", "--json")).Json();
+
+        Assert.Equal("cts_sales", Assert.Single(json.GetProperty("apps").EnumerateArray()).GetString());
+        Assert.Equal(
+            $"<importexportxml><appmodules><appmodule>{AppId}</appmodule></appmodules></importexportxml>",
+            JsonDocument.Parse(_dv.Http.Requests[^1].Body!).RootElement.GetProperty("ParameterXml").GetString());
     }
 
     [Fact]
@@ -124,6 +140,7 @@ public sealed class PublishCommandTests : IDisposable
     [Theory]
     [InlineData]
     [InlineData("--all", "--table", "account")]
+    [InlineData("--all", "--app", "cts_sales")]
     [InlineData("--all", "--dry-run")]
     public async Task Publish_needs_either_names_or_all(params string[] options)
     {

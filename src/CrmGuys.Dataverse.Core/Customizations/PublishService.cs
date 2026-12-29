@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json.Serialization;
 using System.Xml.Linq;
+using CrmGuys.Dataverse.Core.Apps;
 using CrmGuys.Dataverse.Core.Choices;
 using CrmGuys.Dataverse.Core.Tables;
 using CrmGuys.Dataverse.Core.WebApi;
@@ -63,7 +64,7 @@ public sealed class PublishService
     public Action<string>? Notice { get; init; }
 
     /// <summary>
-    /// Publishes tables, global choices and web resources in one request. Publishing a table
+    /// Publishes tables, global choices, web resources and apps in one request. Publishing a table
     /// publishes all its unpublished changes: forms, views, columns and ribbon, also those of other
     /// people. The drafts of forms, views, charts and web resources that go live are read first.
     /// </summary>
@@ -73,13 +74,13 @@ public sealed class PublishService
     /// <exception cref="InputException">The request names nothing to publish.</exception>
     /// <exception cref="Schema.SchemaConflictException">A choice name belongs to a global option set that is not a choice.</exception>
     /// <exception cref="DataverseException">
-    /// A table, choice or web resource does not exist, a request failed, or other customizations
+    /// A table, choice, web resource or app does not exist, a request failed, or other customizations
     /// kept running for longer than <see cref="LockWaitLimit"/>.
     /// </exception>
     public async Task<PublishResult> PublishAsync(PublishRequest request, CancellationToken cancellationToken)
     {
-        var (result, webResourceIds) = await PrepareAsync(request, cancellationToken).ConfigureAwait(false);
-        await PublishXmlAsync(ParameterXml(result.Tables, result.Choices, webResourceIds), cancellationToken).ConfigureAwait(false);
+        var (result, parameterXml) = await PrepareAsync(request, cancellationToken).ConfigureAwait(false);
+        await PublishXmlAsync(parameterXml, cancellationToken).ConfigureAwait(false);
         return result;
     }
 
@@ -91,7 +92,7 @@ public sealed class PublishService
     /// The request failed, or other customizations kept running for longer than <see cref="LockWaitLimit"/>.
     /// </exception>
     internal Task PublishWebResourcesAsync(IEnumerable<Guid> ids, CancellationToken cancellationToken) =>
-        PublishXmlAsync(ParameterXml([], [], ids), cancellationToken);
+        PublishXmlAsync(ParameterXml([], [], ids, []), cancellationToken);
 
     /// <summary>
     /// Checks what <see cref="PublishAsync"/> would publish and lists the drafts of forms, views,
@@ -102,7 +103,7 @@ public sealed class PublishService
     /// <returns>What would be published, by the names Dataverse knows them by, with the drafts that would go live.</returns>
     /// <exception cref="InputException">The request names nothing to publish.</exception>
     /// <exception cref="Schema.SchemaConflictException">A choice name belongs to a global option set that is not a choice.</exception>
-    /// <exception cref="DataverseException">A table, choice or web resource does not exist, or a request failed.</exception>
+    /// <exception cref="DataverseException">A table, choice, web resource or app does not exist, or a request failed.</exception>
     public async Task<PublishResult> PreviewAsync(PublishRequest request, CancellationToken cancellationToken) =>
         (await PrepareAsync(request, cancellationToken).ConfigureAwait(false)).Result;
 
@@ -130,13 +131,15 @@ public sealed class PublishService
     /// <param name="tables">The logical names of the tables.</param>
     /// <param name="choices">The names of the global choices.</param>
     /// <param name="webResources">The IDs of the web resources.</param>
+    /// <param name="apps">The IDs of the apps.</param>
     /// <returns>The XML, in the element order of the publish request schema.</returns>
-    internal static string ParameterXml(IEnumerable<string> tables, IEnumerable<string> choices, IEnumerable<Guid> webResources)
+    internal static string ParameterXml(IEnumerable<string> tables, IEnumerable<string> choices, IEnumerable<Guid> webResources, IEnumerable<Guid> apps)
     {
         var root = new XElement("importexportxml");
         AddList(root, "entities", "entity", tables);
         AddList(root, "optionsets", "optionset", choices);
         AddList(root, "webresources", "webresource", webResources.Select(id => id.ToString("B")));
+        AddList(root, "appmodules", "appmodule", apps.Select(id => id.ToString("D")));
         return root.ToString(SaveOptions.DisableFormatting);
     }
 
@@ -151,12 +154,12 @@ public sealed class PublishService
 
     private static IEnumerable<string> Distinct(IEnumerable<string> names) => names.Distinct(StringComparer.OrdinalIgnoreCase);
 
-    private async Task<(PublishResult Result, IReadOnlyList<Guid> WebResourceIds)> PrepareAsync(PublishRequest request, CancellationToken cancellationToken)
+    private async Task<(PublishResult Result, string ParameterXml)> PrepareAsync(PublishRequest request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
-        if (request.Tables.Count + request.Choices.Count + request.WebResources.Count == 0)
+        if (request.Tables.Count + request.Choices.Count + request.WebResources.Count + request.Apps.Count == 0)
         {
-            throw new InputException("Name at least one table, choice or web resource to publish.");
+            throw new InputException("Name at least one table, choice, web resource or app to publish.");
         }
 
         var tables = new List<string>();
@@ -177,6 +180,12 @@ public sealed class PublishService
             webResources.Add(await new WebResourceService(_client).GetAsync(name, cancellationToken).ConfigureAwait(false));
         }
 
+        var apps = new List<App>();
+        foreach (var name in Distinct(request.Apps))
+        {
+            apps.Add(await new AppService(_client).GetAsync(name, cancellationToken).ConfigureAwait(false));
+        }
+
         var drafts = new List<Draft>();
         var draftService = new DraftService(_client);
         foreach (var table in tables)
@@ -192,7 +201,9 @@ public sealed class PublishService
             }
         }
 
-        return (new PublishResult(tables, choices, [.. webResources.Select(w => w.Name)], drafts), [.. webResources.Select(w => w.Id)]);
+        return (
+            new PublishResult(tables, choices, [.. webResources.Select(w => w.Name)], [.. apps.Select(a => a.UniqueName)], drafts),
+            ParameterXml(tables, choices, webResources.Select(w => w.Id), apps.Select(a => a.Id)));
     }
 
     private Task PublishXmlAsync(string parameterXml, CancellationToken cancellationToken)
@@ -283,14 +294,23 @@ public sealed record PublishRequest
 
     /// <summary>Gets the names of the web resources, such as <c>cts_/scripts/main.js</c>.</summary>
     public IReadOnlyList<string> WebResources { get; init; } = [];
+
+    /// <summary>Gets the unique names of the model-driven apps, such as <c>cts_sales</c>.</summary>
+    public IReadOnlyList<string> Apps { get; init; } = [];
 }
 
 /// <summary>What was published, or would be.</summary>
 /// <param name="Tables">The logical names of the tables.</param>
 /// <param name="Choices">The names of the global choices.</param>
 /// <param name="WebResources">The names of the web resources.</param>
+/// <param name="Apps">The unique names of the apps.</param>
 /// <param name="Drafts">
 /// The drafts of forms, views, charts and web resources that went live, read just before
-/// publishing. Drafts of columns, table properties, the ribbon and choices are not listed.
+/// publishing. Drafts of columns, table properties, the ribbon, choices and apps are not listed.
 /// </param>
-public sealed record PublishResult(IReadOnlyList<string> Tables, IReadOnlyList<string> Choices, IReadOnlyList<string> WebResources, IReadOnlyList<Draft> Drafts);
+public sealed record PublishResult(
+    IReadOnlyList<string> Tables,
+    IReadOnlyList<string> Choices,
+    IReadOnlyList<string> WebResources,
+    IReadOnlyList<string> Apps,
+    IReadOnlyList<Draft> Drafts);
