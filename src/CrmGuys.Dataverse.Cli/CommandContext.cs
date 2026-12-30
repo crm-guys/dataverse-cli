@@ -86,8 +86,26 @@ internal sealed class CommandContext
     internal DataverseClient Connect(ConnectionTarget target)
     {
         var credential = Get<AuthenticationService>().CreateCredential(target);
-        return Get<DataverseClientFactory>().Create(new DataverseConnection(target.Environment, credential, target.AffinityScope));
+        return Get<DataverseClientFactory>().Create(new DataverseConnection(target.Environment, credential, target.AffinityScope)
+        {
+            ReadOnlyProfile = target.Profile is { Profile.ReadOnly: true } ? target.ProfileName : null,
+        });
     }
+
+    /// <summary>
+    /// Creates a Web API client for a command that changes the environment, and fails before any
+    /// request when the profile is read-only.
+    /// </summary>
+    /// <param name="target">The target.</param>
+    /// <param name="preview">Whether the command only shows what would change, which a read-only profile allows.</param>
+    /// <returns>The client, keeping server affinity under the target's scope.</returns>
+    /// <exception cref="ReadOnlyProfileException">The profile is read-only.</exception>
+    /// <exception cref="AuthenticationException">The profile has not signed in, or has signed out.</exception>
+    /// <exception cref="ConfigurationException">A client secret run has no <c>DV_CLIENT_SECRET</c>.</exception>
+    internal DataverseClient ConnectForChanges(ConnectionTarget target, bool preview = false) =>
+        !preview && target.Profile is { Profile: { ReadOnly: true } profile }
+            ? throw new ReadOnlyProfileException(profile.Name, target.Environment)
+            : Connect(target);
 
     /// <summary>
     /// Reads where new components go: the solution named by <paramref name="solution"/> or the

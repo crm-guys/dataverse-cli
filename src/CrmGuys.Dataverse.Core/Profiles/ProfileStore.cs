@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.Json.Serialization.Metadata;
 
 namespace CrmGuys.Dataverse.Core.Profiles;
 
@@ -8,17 +9,21 @@ namespace CrmGuys.Dataverse.Core.Profiles;
 /// call reads the file and every change rewrites it whole, so separate processes see each other's
 /// changes. Files of format 1, written before profiles could sign in, are read as profiles that
 /// have not signed in; files of format 2, written before profiles had a label language, as
-/// profiles that use the environment's base language. Every write uses the current format.
+/// profiles that use the environment's base language. Every write uses format 3, or format 4 when a
+/// profile is read-only: versions of dv that do not know the setting would ignore it, so they must
+/// refuse the file.
 /// </summary>
 public sealed class ProfileStore
 {
-    private const int CurrentFormat = 3;
+    private const int BaseFormat = 3;
+    private const int ReadOnlyFormat = 4;
 
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
     {
         WriteIndented = true,
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
         Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase, allowIntegerValues: false) },
+        TypeInfoResolver = new DefaultJsonTypeInfoResolver { Modifiers = { WriteReadOnlyOnlyWhenSet } },
     };
 
     private readonly string _path;
@@ -123,6 +128,14 @@ public sealed class ProfileStore
     private static Profile? Find(ProfilesDocument document, string name) =>
         document.Profiles.Find(p => ProfileName.Comparer.Equals(p.Name, name));
 
+    private static void WriteReadOnlyOnlyWhenSet(JsonTypeInfo type)
+    {
+        if (type.Type == typeof(Profile))
+        {
+            type.Properties.Single(p => p.Name == "readOnly").ShouldSerialize = (_, value) => value is true;
+        }
+    }
+
     private static ProfileException NotFound(string name) => new($"Profile '{name}' does not exist.");
 
     private ProfilesDocument Load()
@@ -157,7 +170,7 @@ public sealed class ProfileStore
             throw Invalid("the file is empty.", null);
         }
 
-        if (document.Version > CurrentFormat)
+        if (document.Version > ReadOnlyFormat)
         {
             throw new ProfileException(
                 $"{_path} was written by a newer version of dv (format {document.Version}). Update dv to use it.");
@@ -169,7 +182,7 @@ public sealed class ProfileStore
 
     private void Save(ProfilesDocument document)
     {
-        document.Version = CurrentFormat;
+        document.Version = document.Profiles.Exists(p => p.ReadOnly) ? ReadOnlyFormat : BaseFormat;
         document.Profiles.Sort((a, b) => ProfileName.Comparer.Compare(a.Name, b.Name));
         var temporary = $"{_path}.{Guid.NewGuid():N}.tmp";
         try
@@ -192,7 +205,7 @@ public sealed class ProfileStore
 
     private sealed class ProfilesDocument
     {
-        public int Version { get; set; } = CurrentFormat;
+        public int Version { get; set; } = BaseFormat;
 
         public string? DefaultProfile { get; set; }
 

@@ -37,6 +37,13 @@ internal sealed record CommandFailure(string Kind, string Message, int ExitCode)
             Details = new Dictionary<string, object?> { ["variables"] = configuration.Variables },
         },
         ProfileException => new("profile", exception.Message, ExitCodes.Failure),
+        ReadOnlyProfileException readOnly => new(
+            "readOnlyProfile",
+            $"{readOnly.Message} To allow changes, run: dv profile set --read-only false --profile {readOnly.ProfileName}",
+            ExitCodes.Failure)
+        {
+            Details = new Dictionary<string, object?> { ["profile"] = readOnly.ProfileName, ["environment"] = readOnly.Environment },
+        },
         SchemaConflictException => new("conflict", exception.Message, ExitCodes.Failure),
         UnpublishedChangesException unpublished => new(
             "unpublishedChanges",

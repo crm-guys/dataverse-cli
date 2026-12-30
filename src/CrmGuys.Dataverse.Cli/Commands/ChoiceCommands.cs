@@ -33,7 +33,7 @@ internal static class ChoiceCommands
                 Description = result.GetValue(description),
             };
             var target = context.RequireTarget();
-            var client = context.Connect(target);
+            var client = context.ConnectForChanges(target);
             var schema = await context.LoadSchemaContextAsync(target, client, solution, language, cancellationToken).ConfigureAwait(false);
             var change = await new ChoiceService(client).CreateAsync(choice, schema, cancellationToken).ConfigureAwait(false);
 

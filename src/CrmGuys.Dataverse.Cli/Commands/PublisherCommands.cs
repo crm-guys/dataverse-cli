@@ -67,7 +67,7 @@ internal static class PublisherCommands
                 context.ParseResult.GetRequiredValue(prefix),
                 context.ParseResult.GetValue(optionValuePrefix),
                 context.ParseResult.GetValue(description));
-            var client = context.Connect(context.RequireTarget());
+            var client = context.ConnectForChanges(context.RequireTarget());
             var publisher = await new PublisherService(client).CreateAsync(values, cancellationToken).ConfigureAwait(false);
 
             context.WriteResult(new { publisher }, output =>

@@ -70,7 +70,7 @@ internal static class TableCommands
                 HasActivities = result.GetValue(hasActivities),
             };
             var target = context.RequireTarget();
-            var client = context.Connect(target);
+            var client = context.ConnectForChanges(target);
             var schema = await context.LoadSchemaContextAsync(target, client, solution, language, cancellationToken).ConfigureAwait(false);
             var change = await new TableService(client).CreateAsync(table, schema, cancellationToken).ConfigureAwait(false);
 
@@ -97,6 +97,7 @@ internal static class TableCommands
         command.SetHandler(globals, services, async (context, cancellationToken) =>
         {
             var logicalName = context.ParseResult.GetRequiredValue(table);
+            var client = context.ConnectForChanges(context.RequireTarget());
             if (!context.ParseResult.GetValue(yes))
             {
                 var prompter = context.Get<IPrompter>();
@@ -111,7 +112,6 @@ internal static class TableCommands
                 }
             }
 
-            var client = context.Connect(context.RequireTarget());
             var deleted = await new TableService(client).DeleteAsync(logicalName, cancellationToken).ConfigureAwait(false);
 
             context.WriteResult(

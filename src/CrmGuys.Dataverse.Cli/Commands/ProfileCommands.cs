@@ -49,7 +49,7 @@ internal static class ProfileCommands
                         return;
                     }
 
-                    var table = new TextTable("", "NAME", "ENVIRONMENT", "SOLUTION");
+                    var table = new TextTable("", "NAME", "ENVIRONMENT", "SOLUTION", "READ-ONLY");
                     foreach (var profile in profiles)
                     {
                         var isActive = ProfileName.Comparer.Equals(profile.Name, active?.Profile.Name);
@@ -58,7 +58,8 @@ internal static class ProfileCommands
                             isActive ? "*" : "",
                             isDefault ? $"{profile.Name} (default)" : profile.Name,
                             profile.Environment.ToString(),
-                            profile.Solution?.UniqueName);
+                            profile.Solution?.UniqueName,
+                            profile.ReadOnly ? "yes" : null);
                     }
 
                     table.Write(output);
@@ -169,26 +170,58 @@ internal static class ProfileCommands
 
     private static Command Set(GlobalOptions globals, IServiceProvider services)
     {
-        var language = new Option<string>("--language")
+        var language = new Option<string?>("--language")
         {
             Description = "The language code (LCID) of labels given without one, such as 1031; 'base' uses the environment's base language.",
             HelpName = "lcid|base",
-            Required = true,
         };
-        var command = new Command("set", "Change settings of the profile in use.") { language };
+        var readOnly = new Option<bool?>("--read-only")
+        {
+            Description = "With true, every command that changes the environment fails before it sends anything; reading and --dry-run still work. "
+                + "This protects against mistakes only: the profile can be changed back, and runs configured by "
+                + $"{EnvironmentVariables.EnvironmentUrl} do not use a profile. Real protection is the user's security role in Dataverse.",
+            HelpName = "true|false",
+            Arity = ArgumentArity.ExactlyOne,
+        };
+        var command = new Command("set", "Change settings of the profile in use.") { language, readOnly };
         command.SetHandler(globals, services, context =>
         {
-            var value = context.ParseResult.GetRequiredValue(language);
-            int? lcid = string.Equals(value, LanguageOptions.Base, StringComparison.OrdinalIgnoreCase) ? null : LanguageCode.Parse(value);
-            var resolved = context.RequireProfile();
-            var updated = resolved.Profile with { Language = lcid };
+            var newLanguage = context.ParseResult.GetValue(language);
+            var newReadOnly = context.ParseResult.GetValue(readOnly);
+            if (newLanguage is null && newReadOnly is null)
+            {
+                throw new InputException("Name what to change with --language or --read-only.");
+            }
+
+            int? lcid = newLanguage is null || string.Equals(newLanguage, LanguageOptions.Base, StringComparison.OrdinalIgnoreCase)
+                ? null
+                : LanguageCode.Parse(newLanguage);
+            var profile = context.RequireProfile().Profile;
+            var updated = profile with
+            {
+                Language = newLanguage is null ? profile.Language : lcid,
+                ReadOnly = newReadOnly ?? profile.ReadOnly,
+            };
             context.Get<ProfileStore>().Update(updated);
 
             context.WriteResult(
                 new { profile = updated },
-                output => output.WriteLine(lcid is { } code
-                    ? $"Profile '{updated.Name}' writes labels without a language code in {code}."
-                    : $"Profile '{updated.Name}' writes labels without a language code in the environment's base language."));
+                output =>
+                {
+                    if (newLanguage is not null)
+                    {
+                        output.WriteLine(lcid is { } code
+                            ? $"Profile '{updated.Name}' writes labels without a language code in {code}."
+                            : $"Profile '{updated.Name}' writes labels without a language code in the environment's base language.");
+                    }
+
+                    if (newReadOnly is not null)
+                    {
+                        output.WriteLine(updated.ReadOnly
+                            ? $"Profile '{updated.Name}' is read-only: commands that change {updated.Environment} fail."
+                            : $"Profile '{updated.Name}' allows changes to {updated.Environment}.");
+                    }
+                });
         });
         return command;
     }

@@ -58,7 +58,7 @@ internal static class WebResourceCommands
             var solutionName = context.ParseResult.GetValue(solution) ?? source.Solution ?? context.RequireSolution(target, solution);
             var preview = context.ParseResult.GetValue(dryRun);
             var options = new WebResourceDeployOptions(context.ParseResult.GetValue(prune), context.ParseResult.GetValue(overwriteDraft));
-            var service = new WebResourceDeployService(context.Connect(target), context.Notice);
+            var service = new WebResourceDeployService(context.ConnectForChanges(target, preview), context.Notice);
             var result = preview
                 ? await service.PreviewAsync(source, solutionName, options, cancellationToken).ConfigureAwait(false)
                 : await service.DeployAsync(source, solutionName, options, cancellationToken).ConfigureAwait(false);

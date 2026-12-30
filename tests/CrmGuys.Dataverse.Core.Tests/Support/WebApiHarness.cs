@@ -26,7 +26,7 @@ public sealed class WebApiHarness : IDisposable
     public FakeTimeProvider Time { get; } = new(DateTimeOffset.UtcNow);
 
     /// <summary>Creates a client as a new dv run would: new services, the same home.</summary>
-    public DataverseClient CreateClient(string? affinityScope = "dev", FakeHttpHandler? handler = null)
+    public DataverseClient CreateClient(string? affinityScope = "dev", FakeHttpHandler? handler = null, string? readOnlyProfile = null)
     {
         Handler = handler ?? Handler;
         Handler.Clock = Time;
@@ -38,7 +38,7 @@ public sealed class WebApiHarness : IDisposable
         var provider = services.BuildServiceProvider();
         _providers.Add(provider);
         return provider.GetRequiredService<DataverseClientFactory>()
-            .Create(new DataverseConnection(Contoso, Credential, affinityScope));
+            .Create(new DataverseConnection(Contoso, Credential, affinityScope) { ReadOnlyProfile = readOnlyProfile });
     }
 
     /// <summary>Runs a request while moving the fake clock forward until it completes.</summary>

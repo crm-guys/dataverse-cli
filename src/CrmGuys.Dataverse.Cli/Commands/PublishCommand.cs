@@ -63,7 +63,7 @@ internal static class PublishCommand
                 throw new InputException("Name what to publish with --table, --choice, --web-resource or --app, or publish everything with --all.");
             }
 
-            var service = new PublishService(context.Connect(context.RequireTarget())) { Notice = context.Notice };
+            var service = new PublishService(context.ConnectForChanges(context.RequireTarget(), preview)) { Notice = context.Notice };
             if (publishAll)
             {
                 var job = await service.PublishAllAsync(cancellationToken).ConfigureAwait(false);

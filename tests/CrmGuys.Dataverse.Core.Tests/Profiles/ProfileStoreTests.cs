@@ -184,6 +184,37 @@ public sealed class ProfileStoreTests : IDisposable
     }
 
     [Fact]
+    public void A_profile_without_the_read_only_setting_allows_changes()
+    {
+        Directory.CreateDirectory(_home.Path);
+        File.WriteAllText(
+            _home.ProfilesFile,
+            """{ "version": 3, "profiles": [ { "name": "dev", "environment": "https://contoso.crm4.dynamics.com", "language": 1031 } ] }""");
+
+        Assert.False(_store.Get("dev").ReadOnly);
+    }
+
+    [Fact]
+    public void The_read_only_setting_is_written_only_while_it_is_on_and_keeps_older_versions_out()
+    {
+        _store.Add(new Profile("dev", Contoso));
+        _store.Add(new Profile("prod", Contoso) { ReadOnly = true });
+
+        Assert.True(_store.Get("prod").ReadOnly);
+        Assert.False(_store.Get("dev").ReadOnly);
+        var json = File.ReadAllText(_home.ProfilesFile);
+        Assert.Contains("\"version\": 4", json, StringComparison.Ordinal);
+        Assert.Contains("\"readOnly\": true", json, StringComparison.Ordinal);
+        Assert.DoesNotContain("\"readOnly\": false", json, StringComparison.Ordinal);
+
+        _store.Update(_store.Get("prod") with { ReadOnly = false });
+
+        json = File.ReadAllText(_home.ProfilesFile);
+        Assert.Contains("\"version\": 3", json, StringComparison.Ordinal);
+        Assert.DoesNotContain("readOnly", json, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void The_label_language_round_trips()
     {
         _store.Add(new Profile("dev", Contoso) { Language = 1031 });
@@ -222,7 +253,7 @@ public sealed class ProfileStoreTests : IDisposable
     public void A_file_from_a_newer_format_fails()
     {
         Directory.CreateDirectory(_home.Path);
-        File.WriteAllText(_home.ProfilesFile, """{ "version": 4, "profiles": [] }""");
+        File.WriteAllText(_home.ProfilesFile, """{ "version": 5, "profiles": [] }""");
 
         var ex = Assert.Throws<ProfileException>(() => _store.List());
 

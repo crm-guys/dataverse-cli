@@ -34,6 +34,13 @@ public sealed record Profile
     /// <summary>Gets the solution used when a command needs one and none is given.</summary>
     public ProfileSolution? Solution { get; init; }
 
+    /// <summary>
+    /// Gets a value indicating whether dv refuses every change to the environment; a profile that
+    /// does not say so allows changes. This protects against mistakes only: whoever can edit the
+    /// profile can turn it off.
+    /// </summary>
+    public bool ReadOnly { get; init; }
+
     /// <summary>Gets how the profile signs in, or <see langword="null"/> before its first login.</summary>
     public ProfileAuth? Auth { get; init; }
 
