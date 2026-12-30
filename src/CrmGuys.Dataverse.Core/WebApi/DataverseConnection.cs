@@ -10,4 +10,11 @@ namespace CrmGuys.Dataverse.Core.WebApi;
 /// <see cref="AffinityStore.EnvironmentScope"/> for a run without a profile, or <see langword="null"/>
 /// to keep none.
 /// </param>
-public sealed record DataverseConnection(EnvironmentUrl Environment, TokenCredential Credential, string? AffinityScope);
+public sealed record DataverseConnection(EnvironmentUrl Environment, TokenCredential Credential, string? AffinityScope)
+{
+    /// <summary>
+    /// Gets the name of the read-only profile the connection belongs to, or <see langword="null"/>
+    /// when changes are allowed. With a name, the client sends nothing but GET requests.
+    /// </summary>
+    public string? ReadOnlyProfile { get; init; }
+}

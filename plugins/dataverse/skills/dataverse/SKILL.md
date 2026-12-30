@@ -29,6 +29,17 @@ Settle this once per session, before the first `dv` command. You install `dv` yo
 
 Pass `--json` whenever you read the output. Standard output then holds exactly one JSON document, the result or `{"error": {"kind": ...}}`; messages go to standard error.
 
+## Production environments
+
+Profiles for production are read-only by default. `dv` then refuses every command that changes the environment; reading and `--dry-run` still work.
+
+1. **Mark them.** When you set up a profile for production, or come across one whose `readOnly` is false or missing in `dv status --json` or `dv profile list --json`, run `dv profile set --read-only true --profile <name>` and tell the user. This needs no confirmation, but leave a profile alone that the user made writable for the current task.
+2. **Recognize them.** `dv` does not know which environment is production. Go by what the user says, then by the profile name and URL: `prod` or `live`, or a URL without a suffix next to others with `-dev` or `-test`. Ask when it is not clear.
+3. **Unlock only by agreement.** Never run `dv profile set --read-only false` on your own, even though the error `readOnlyProfile` names that command. Tell the user the profile, the environment and the commands you want to run there, and wait for a clear yes. The yes covers that task only: afterwards, also when it failed, set the profile back to `--read-only true` and say so.
+4. **Do not work around it:** no second profile for the same environment, no `DV_ENVIRONMENT_URL`, no direct Web API calls, no other tool.
+
+When the installed `dv` has no `--read-only`, or `DV_ENVIRONMENT_URL` configures the run, nothing stops a change: ask for the same agreement before you change production.
+
 ## Pre-flight before schema changes
 
 Before `table`, `column` or `choice` commands:
@@ -37,7 +48,8 @@ Before `table`, `column` or `choice` commands:
 2. No profile → the user runs `dv init` (on a terminal it asks for everything; it also takes every value as an option, see `dv init --help`).
 3. No `profile.solution` → `dv solution list --json`, ask which one, then `dv solution select <unique-name>`, which also stores its publisher. With many solutions, narrow the list with `--name <text>` (part of the unique or display name, no wildcards) or `--publisher <unique-name>`.
 4. Check the publisher and solution against the default policy below.
-5. `dv auth status --json`: `signedIn` false → the user runs `dv auth login`, see Sign-in.
+5. `profile.readOnly` true → stop and follow Production environments.
+6. `dv auth status --json`: `signedIn` false → the user runs `dv auth login`, see Sign-in.
 
 Take the prefix from `profile.publisher.prefix`: every schema name is built from it.
 
@@ -162,6 +174,7 @@ Exit code 2 means the command line or an environment variable is invalid and not
 | `usage` | Fix the command from `--help` of the command |
 | `configuration` | Fix or set the environment variables named in `variables` |
 | `profile` | Pre-flight steps 1 to 3 |
+| `readOnlyProfile` | Nothing was changed. Ask the user before you unlock the profile, see Production environments |
 | `conflict` | Another kind of component has the name: ask for another name. From `dv plugin deploy`: the message says what blocks the deployment; show it to the user. From `dv form remove-library`: the form still calls the functions the message lists |
 | `signInRequired`, `signInCancelled` | The user runs `dv auth login` |
 | `approvalRequired` | Show `adminConsentUrl` and `loginCommand` |

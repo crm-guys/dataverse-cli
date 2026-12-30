@@ -219,6 +219,11 @@ New, not ported:
 - Dataverse answers 204 also when it keeps a label: for the logical columns `owningteam` and `owninguser` (`IsLogical` true), on a system table and on a custom one, although both have `IsRenameable` true; `owningbusinessunit`, `ownerid` and `createdon` changed. `dv` reads the column back and fails with `notApplied`.
 - A label that has the text already is not sent, so a second run changes nothing.
 
+## Read-only profiles (done)
+
+- `dv profile set --read-only true` makes every command that changes the environment fail before its first request. The Web API client refuses everything but GET for such a profile as well, so a new command that forgets the check still changes nothing.
+- The setting is optional: a profile without it allows changes, and `dv` writes it only while it is on. The profile file then has format 4, otherwise it stays at format 3. An older `dv` would ignore the setting and drop it with its next write, so it has to refuse the file.
+
 ## Early releases
 
 `0.1.1`, with phases 1, 2 and 6 and plugin deployment, released before phase 4 so that people can use `dv` early. The `0.1.0-alpha` versions came before it; `0.1.0` was tagged but never published. Commands, options and `--json` output may change in any release before 1.0.

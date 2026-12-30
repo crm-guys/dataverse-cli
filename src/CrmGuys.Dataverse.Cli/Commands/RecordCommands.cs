@@ -103,7 +103,7 @@ internal static class RecordCommands
         command.SetHandler(globals, services, async (context, cancellationToken) =>
         {
             var values = ReadData(context, data, dataFile);
-            var client = context.Connect(context.RequireTarget());
+            var client = context.ConnectForChanges(context.RequireTarget());
             var logicalName = context.ParseResult.GetRequiredValue(table);
             var id = await new RecordService(client).CreateAsync(logicalName, values, cancellationToken).ConfigureAwait(false);
 
@@ -131,7 +131,7 @@ internal static class RecordCommands
         command.SetHandler(globals, services, async (context, cancellationToken) =>
         {
             var values = ReadData(context, data, dataFile);
-            var client = context.Connect(context.RequireTarget());
+            var client = context.ConnectForChanges(context.RequireTarget());
             var logicalName = context.ParseResult.GetRequiredValue(table);
             var recordId = context.ParseResult.GetRequiredValue(id);
             await new RecordService(client).UpdateAsync(logicalName, recordId, values, context.ParseResult.GetValue(overwriteDraft), cancellationToken)

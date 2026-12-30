@@ -51,7 +51,7 @@ internal static class AppCommands
             }
 
             var preview = context.ParseResult.GetValue(dryRun);
-            var service = new AppService(context.Connect(context.RequireTarget())) { Notice = context.Notice };
+            var service = new AppService(context.ConnectForChanges(context.RequireTarget(), preview)) { Notice = context.Notice };
             var change = await service.AddComponentsAsync(context.ParseResult.GetRequiredValue(app), viewIds, formIds, preview, cancellationToken).ConfigureAwait(false);
             context.WriteResult(
                 new { change.App, dryRun = preview, change.Added, change.Unchanged, change.Hidden, change.MissingTables },

@@ -34,7 +34,7 @@ internal static class FormCommands
         command.SetHandler(globals, services, async (context, cancellationToken) =>
         {
             var preview = context.ParseResult.GetValue(target.DryRun);
-            var change = await Service(context).AddLibraryAsync(
+            var change = await Service(context, preview).AddLibraryAsync(
                 context.ParseResult.GetRequiredValue(target.Table),
                 context.ParseResult.GetRequiredValue(target.Form),
                 context.ParseResult.GetRequiredValue(target.Library),
@@ -70,7 +70,7 @@ internal static class FormCommands
         command.SetHandler(globals, services, async (context, cancellationToken) =>
         {
             var preview = context.ParseResult.GetValue(target.DryRun);
-            var change = await Service(context).AddHandlerAsync(
+            var change = await Service(context, preview).AddHandlerAsync(
                 context.ParseResult.GetRequiredValue(target.Table),
                 context.ParseResult.GetRequiredValue(target.Form),
                 context.ParseResult.GetRequiredValue(target.Library),
@@ -96,7 +96,7 @@ internal static class FormCommands
         command.SetHandler(globals, services, async (context, cancellationToken) =>
         {
             var preview = context.ParseResult.GetValue(target.DryRun);
-            var change = await Service(context).RemoveLibraryAsync(
+            var change = await Service(context, preview).RemoveLibraryAsync(
                 context.ParseResult.GetRequiredValue(target.Table),
                 context.ParseResult.GetRequiredValue(target.Form),
                 context.ParseResult.GetRequiredValue(target.Library),
@@ -117,7 +117,7 @@ internal static class FormCommands
         command.SetHandler(globals, services, async (context, cancellationToken) =>
         {
             var preview = context.ParseResult.GetValue(target.DryRun);
-            var change = await Service(context).RemoveHandlerAsync(
+            var change = await Service(context, preview).RemoveHandlerAsync(
                 context.ParseResult.GetRequiredValue(target.Table),
                 context.ParseResult.GetRequiredValue(target.Form),
                 context.ParseResult.GetRequiredValue(target.Library),
@@ -129,7 +129,8 @@ internal static class FormCommands
         return command;
     }
 
-    private static FormService Service(CommandContext context) => new(context.Connect(context.RequireTarget())) { Notice = context.Notice };
+    private static FormService Service(CommandContext context, bool preview) =>
+        new(context.ConnectForChanges(context.RequireTarget(), preview)) { Notice = context.Notice };
 
     private static void Write(CommandContext context, FormChange change, bool preview, object? handler = null) => context.WriteResult(
         new { change.Form, change.Library, handler, dryRun = preview, change.Changes, change.Differences, change.HadDraft },

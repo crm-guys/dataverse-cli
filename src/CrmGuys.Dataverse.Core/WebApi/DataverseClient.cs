@@ -2,6 +2,7 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using CrmGuys.Dataverse.Core.Profiles;
 using Polly.Timeout;
 
 namespace CrmGuys.Dataverse.Core.WebApi;
@@ -9,7 +10,9 @@ namespace CrmGuys.Dataverse.Core.WebApi;
 /// <summary>
 /// Sends requests to the Web API of one environment. Paths are relative to the Web API base
 /// address, for example <c>solutions?$select=uniquename</c>. Every failure surfaces as a
-/// <see cref="DataverseException"/>; errors of the credential propagate unchanged.
+/// <see cref="DataverseException"/>; errors of the credential propagate unchanged. On a connection
+/// of a read-only profile, every request that could change something fails with a
+/// <see cref="ReadOnlyProfileException"/> and is not sent.
 /// </summary>
 public sealed class DataverseClient
 {
@@ -312,6 +315,11 @@ public sealed class DataverseClient
         CancellationToken cancellationToken,
         IReadOnlyList<ChangeSetOperation>? changeSet = null)
     {
+        if (Connection.ReadOnlyProfile is { } profile && request.Method != HttpMethod.Get)
+        {
+            throw new ReadOnlyProfileException(profile, Connection.Environment);
+        }
+
         request.Options.Set(DataverseRequest.Connection, Connection);
         request.Headers.Accept.Add(Json);
         request.Headers.Add("OData-MaxVersion", "4.0");

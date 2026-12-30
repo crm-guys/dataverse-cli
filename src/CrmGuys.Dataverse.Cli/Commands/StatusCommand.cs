@@ -16,7 +16,7 @@ internal static class StatusCommand
     {
         var command = new Command(
             "status",
-            "Show the profile in use, where it was selected, and its environment, publisher, solution and sign-in. Works offline.");
+            "Show the profile in use, where it was selected, and its environment, publisher, solution and sign-in, and whether it is read-only. Works offline.");
         command.SetHandler(globals, services, context =>
         {
             var target = context.RequireTarget();
@@ -38,6 +38,7 @@ internal static class StatusCommand
                     var publisher = profile.Publisher is { } p ? $"{p.UniqueName} (prefix {p.Prefix})" : "(none)";
                     output.WriteLine($"Profile:      {profile.Name} (selected by {resolved.SourceDescription})");
                     output.WriteLine($"Environment:  {profile.Environment}");
+                    output.WriteLine($"Read-only:    {(profile.ReadOnly ? "yes, commands that change the environment fail" : "no")}");
                     output.WriteLine($"Publisher:    {publisher}");
                     output.WriteLine($"Solution:     {profile.Solution?.UniqueName ?? "(none)"}");
                     output.WriteLine($"Language:     {profile.Language?.ToString(CultureInfo.InvariantCulture) ?? "(the environment's base language)"}");

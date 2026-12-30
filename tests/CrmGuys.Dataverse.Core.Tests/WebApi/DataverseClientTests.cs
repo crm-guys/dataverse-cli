@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json;
+using CrmGuys.Dataverse.Core.Profiles;
 using CrmGuys.Dataverse.Core.Tests.Support;
 using CrmGuys.Dataverse.Core.WebApi;
 
@@ -65,6 +66,35 @@ public sealed class DataverseClientTests : IDisposable
         var client = _api.CreateClient();
 
         await Assert.ThrowsAsync<DataverseException>(() => client.GetCollectionAsync<int>("solutions", Ct));
+        Assert.Single(_api.Handler.Requests);
+    }
+
+    [Fact]
+    public async Task A_client_of_a_read_only_profile_reads_but_sends_no_change()
+    {
+        _api.Handler.Respond(HttpStatusCode.OK, """{ "name": "x" }""");
+        var client = _api.CreateClient(readOnlyProfile: "prod");
+        var values = new Dictionary<string, object?>();
+        Func<Task>[] changes =
+        [
+            () => client.CreateAsync<JsonElement>("publishers", values, Ct),
+            () => client.CreateForIdAsync("accounts", values, null, longRunning: false, Ct),
+            () => client.UpdateAsync("accounts(1)", values, Ct),
+            () => client.ReplaceAsync("EntityDefinitions(1)", values, null, longRunning: true, Ct),
+            () => client.DeleteAsync("accounts(1)", longRunning: false, Ct),
+            () => client.InvokeAsync("PublishXml", values, longRunning: true, Ct),
+            () => client.InvokeAsync<JsonElement>("AddSolutionComponent", values, longRunning: false, Ct),
+            () => client.ExecuteChangeSetAsync([new(HttpMethod.Post, "accounts", values, "create an account")], Ct),
+        ];
+
+        await client.GetAsync<JsonElement>("solutions", Ct);
+        foreach (var change in changes)
+        {
+            var ex = await Assert.ThrowsAsync<ReadOnlyProfileException>(change);
+            Assert.Equal("prod", ex.ProfileName);
+            Assert.Equal(WebApiHarness.Contoso, ex.Environment);
+        }
+
         Assert.Single(_api.Handler.Requests);
     }
 

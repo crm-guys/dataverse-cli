@@ -66,7 +66,7 @@ internal static class PluginCommands
             var assembly = PluginAssemblyReader.Read(context.ParseResult.GetRequiredValue(path));
             var preview = context.ParseResult.GetValue(dryRun);
             var selected = context.ParseResult.GetValue(mode);
-            var service = new PluginDeployService(context.Connect(target)) { Notice = context.Notice };
+            var service = new PluginDeployService(context.ConnectForChanges(target, preview)) { Notice = context.Notice };
             var result = preview
                 ? await service.PreviewAsync(assembly, solutionName, selected, cancellationToken).ConfigureAwait(false)
                 : await service.DeployAsync(assembly, solutionName, selected, cancellationToken).ConfigureAwait(false);

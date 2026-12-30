@@ -104,7 +104,7 @@ internal static class SolutionCommands
                 ?? throw new InputException(target.ProfileName is { } name
                     ? $"Profile '{name}' has no publisher: pass --publisher, or select a solution of the publisher with 'dv solution select'."
                     : "Pass --publisher: a run without a profile has no default publisher.");
-            var client = context.Connect(target);
+            var client = context.ConnectForChanges(target);
             var owner = await new PublisherService(client).FindAsync(publisherName, cancellationToken).ConfigureAwait(false)
                 ?? throw new DataverseException($"Publisher '{publisherName}' does not exist in {target.Environment}.");
             var values = new NewSolution(
@@ -240,7 +240,7 @@ internal static class SolutionCommands
             }
 
             var (target, uniqueName) = Target(context, solutionOption);
-            var components = new SolutionComponentService(context.Connect(target));
+            var components = new SolutionComponentService(context.ConnectForChanges(target));
             var required = context.ParseResult.GetValue(includeRequired);
             var addition = formId is { } formValue ? await components.AddFormAsync(uniqueName, formValue, required, cancellationToken).ConfigureAwait(false)
                 : viewId is { } viewValue ? await components.AddViewAsync(uniqueName, viewValue, required, cancellationToken).ConfigureAwait(false)
@@ -280,7 +280,7 @@ internal static class SolutionCommands
         command.SetHandler(globals, services, async (context, cancellationToken) =>
         {
             var (target, uniqueName) = Target(context, solutionOption);
-            var client = context.Connect(target);
+            var client = context.ConnectForChanges(target);
             var change = await new SolutionService(client)
                 .SetVersionAsync(uniqueName, context.ParseResult.GetRequiredValue(version), cancellationToken).ConfigureAwait(false);
             WriteChange(context, change);
@@ -301,7 +301,7 @@ internal static class SolutionCommands
         command.SetHandler(globals, services, async (context, cancellationToken) =>
         {
             var (target, uniqueName) = Target(context, solutionOption);
-            var client = context.Connect(target);
+            var client = context.ConnectForChanges(target);
             var change = await new SolutionService(client)
                 .IncrementVersionAsync(uniqueName, Enum.Parse<SolutionVersionPart>(context.ParseResult.GetRequiredValue(part), ignoreCase: true), cancellationToken).ConfigureAwait(false);
             WriteChange(context, change);

@@ -43,7 +43,7 @@ internal static class SiteMapCommands
         var command = new Command("show", "Show the areas, groups and subareas of a site map with their IDs, including unpublished changes.") { app, allLanguages, language };
         command.SetHandler(globals, services, async (context, cancellationToken) =>
         {
-            var contents = await Service(context, language)
+            var contents = await Service(context, preview: true, language)
                 .GetAsync(context.ParseResult.GetRequiredValue(app), context.ParseResult.GetValue(allLanguages), cancellationToken).ConfigureAwait(false);
             context.WriteResult(contents, output =>
             {
@@ -91,7 +91,7 @@ internal static class SiteMapCommands
             var result = context.ParseResult;
             var preview = result.GetValue(dryRun);
             var subarea = target.Read(context);
-            var change = await Service(context, language).CreateAsync(
+            var change = await Service(context, preview, language).CreateAsync(
                 result.GetRequiredValue(app),
                 new NewSiteMapEntry(SiteMapEntryKind.Area, result.GetRequiredValue(area), result.GetValue(areaTitle)),
                 new NewSiteMapEntry(SiteMapEntryKind.Group, result.GetRequiredValue(group), result.GetValue(groupTitle)),
@@ -124,7 +124,7 @@ internal static class SiteMapCommands
         command.SetHandler(globals, services, async (context, cancellationToken) =>
         {
             var preview = context.ParseResult.GetValue(dryRun);
-            var change = await Service(context, language).AddAsync(
+            var change = await Service(context, preview, language).AddAsync(
                 context.ParseResult.GetRequiredValue(app),
                 new NewSiteMapEntry(kind, context.ParseResult.GetRequiredValue(id), context.ParseResult.GetValue(title)),
                 position.Read(context),
@@ -156,7 +156,7 @@ internal static class SiteMapCommands
         command.SetHandler(globals, services, async (context, cancellationToken) =>
         {
             var preview = context.ParseResult.GetValue(dryRun);
-            var change = await Service(context, language)
+            var change = await Service(context, preview, language)
                 .AddAsync(context.ParseResult.GetRequiredValue(app), target.Read(context), position.Read(context), preview, cancellationToken).ConfigureAwait(false);
             Write(context, change, preview, "add");
         });
@@ -191,7 +191,7 @@ internal static class SiteMapCommands
                 Before = context.ParseResult.GetValue(before),
                 After = context.ParseResult.GetValue(after),
             };
-            var change = await Service(context)
+            var change = await Service(context, preview)
                 .MoveAsync(context.ParseResult.GetRequiredValue(app), context.ParseResult.GetRequiredValue(ids), position, preview, cancellationToken).ConfigureAwait(false);
             Write(context, change, preview, "move");
         });
@@ -209,7 +209,7 @@ internal static class SiteMapCommands
         command.SetHandler(globals, services, async (context, cancellationToken) =>
         {
             var preview = context.ParseResult.GetValue(dryRun);
-            var change = await Service(context, language).SetTitleAsync(
+            var change = await Service(context, preview, language).SetTitleAsync(
                 context.ParseResult.GetRequiredValue(app),
                 context.ParseResult.GetRequiredValue(id),
                 context.ParseResult.GetValue(title)!,
@@ -233,7 +233,7 @@ internal static class SiteMapCommands
         command.SetHandler(globals, services, async (context, cancellationToken) =>
         {
             var preview = context.ParseResult.GetValue(dryRun);
-            var change = await Service(context).RemoveAsync(
+            var change = await Service(context, preview).RemoveAsync(
                 context.ParseResult.GetRequiredValue(app),
                 context.ParseResult.GetRequiredValue(id),
                 context.ParseResult.GetValue(withContents),
@@ -244,10 +244,10 @@ internal static class SiteMapCommands
         return command;
     }
 
-    private static SiteMapService Service(CommandContext context, Option<int?>? language = null)
+    private static SiteMapService Service(CommandContext context, bool preview, Option<int?>? language = null)
     {
         var target = context.RequireTarget();
-        return new SiteMapService(context.Connect(target))
+        return new SiteMapService(context.ConnectForChanges(target, preview))
         {
             Notice = context.Notice,
             Language = (language is null ? null : context.ParseResult.GetValue(language)) ?? target.Profile?.Profile.Language,

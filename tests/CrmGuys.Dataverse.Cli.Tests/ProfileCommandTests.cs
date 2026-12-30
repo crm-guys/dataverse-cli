@@ -221,6 +221,36 @@ public sealed class ProfileCommandTests : IDisposable
     }
 
     [Fact]
+    public async Task Set_changes_only_the_settings_given()
+    {
+        await _dv.RunOkAsync("profile", "create", "dev", "-e", Contoso, "--language", "1031");
+
+        var output = (await _dv.RunOkAsync("profile", "set", "--read-only", "true")).Output;
+        Assert.Equal($"Profile 'dev' is read-only: commands that change {Contoso} fail.", output.TrimEnd());
+        Assert.Equal(1031, new ProfileStore(_dv.Home).Get("dev").Language);
+
+        await _dv.RunOkAsync("profile", "set", "--language", "base");
+        Assert.True(new ProfileStore(_dv.Home).Get("dev").ReadOnly);
+
+        var json = (await _dv.RunOkAsync("profile", "set", "--read-only", "false", "--json")).Json();
+        Assert.False(json.GetProperty("profile").GetProperty("readOnly").GetBoolean());
+    }
+
+    [Theory]
+    [InlineData]
+    [InlineData("--read-only")]
+    [InlineData("--read-only", "maybe")]
+    public async Task Set_refuses_missing_and_invalid_values(params string[] options)
+    {
+        await _dv.RunOkAsync("profile", "create", "dev", "-e", Contoso);
+
+        var result = await _dv.RunAsync(["profile", "set", .. options]);
+
+        Assert.Equal(2, result.ExitCode);
+        Assert.False(new ProfileStore(_dv.Home).Get("dev").ReadOnly);
+    }
+
+    [Fact]
     public async Task Set_without_a_profile_fails()
     {
         var result = await _dv.RunAsync("profile", "set", "--language", "1031", "--json");

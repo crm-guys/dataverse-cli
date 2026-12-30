@@ -38,7 +38,7 @@ Installing from within Claude Code works too, but leaves auto-update off, which 
 
 Then turn on auto-update under `/plugin` → Marketplaces → `dataverse-cli`; otherwise the plugin stays at the version you installed. Claude Code before 2.1.275 takes two commands: `/plugin marketplace add crm-guys/dataverse-cli`, then `/plugin install dataverse@dataverse-cli`.
 
-Claude uses the skill whenever you ask for Dataverse work, in every project; `/dataverse:dataverse` invokes it directly. It checks the profile and sign-in first, builds schema names from the publisher's prefix, stays out of the default publisher and solution, and shows every change before it runs.
+Claude uses the skill whenever you ask for Dataverse work, in every project; `/dataverse:dataverse` invokes it directly. It checks the profile and sign-in first, builds schema names from the publisher's prefix, stays out of the default publisher and solution, and shows every change before it runs. It marks profiles for production as read-only and allows changes there only after you agree.
 
 ### Manually
 
@@ -91,6 +91,7 @@ dv profile use dev --global     # make it the default profile
 dv profile use dev --local      # select it for this folder and everything below
 dv profile delete dev           # deletes its token cache too
 dv profile set --language 1031  # write labels without a language code in German; 'base' for the environment's base language
+dv profile set --read-only true # refuse every command that changes the environment
 dv status                       # the profile in use, where it was selected, its environment, publisher, solution and language
 ```
 
@@ -104,6 +105,8 @@ Every command picks its profile from the first of these that names one:
 4. the default profile.
 
 A profile named by one of these that does not exist is an error; `dv` does not fall back to the next one. When `DV_ENVIRONMENT_URL` is set, the run uses no profile at all (see [Pipelines](#pipelines)).
+
+A read-only profile keeps you from changing the wrong environment by accident, for example when a production profile is still selected. Every command that changes the environment then fails with kind `readOnlyProfile` before it sends anything, and names the profile and the environment. Reading and `--dry-run` still work, and so does `dv init` as long as it has no publisher or solution to create. `dv profile set --read-only false` allows changes again. This protects against mistakes only: the profile can be changed back, and runs configured by `DV_ENVIRONMENT_URL` do not use a profile. Real protection is the user's security role in Dataverse.
 
 ### Authentication
 
@@ -583,6 +586,7 @@ The `kind` of the error object says what failed:
 | `usage` | 2 | The command line or an input value is invalid, for example a refused `--client-id` |
 | `configuration` | 2 | Environment variables are missing or invalid; `variables` names them |
 | `profile` | 1 | No profile is selected, or the selected one does not exist |
+| `readOnlyProfile` | 1 | The command would change the environment of a read-only profile; `profile` and `environment` name them, and nothing was changed |
 | `conflict` | 1 | A table, column or choice to create exists as a different kind of component, or something else blocks the change, such as a function that a form still calls from a script to remove; the message says what |
 | `unpublishedChanges` | 1 | `dv record update` or `dv webresource deploy` would replace a draft of a form, view, chart or web resource that differs from the published version; `table`, `id`, `name` and `columns` describe it, and `drafts` lists every one when there are several |
 | `signInRequired` | 1 | The profile has not signed in, or its sign-in has expired; run `dv auth login` |

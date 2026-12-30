@@ -55,7 +55,7 @@ internal static class ColumnCommands
             }
 
             var target = context.RequireTarget();
-            var client = context.Connect(target);
+            var client = context.ConnectForChanges(target);
             var schema = await context.LoadSchemaContextAsync(target, client, solution, language, cancellationToken).ConfigureAwait(false);
             var change = await new ColumnService(client).UpdateLabelsAsync(
                 context.ParseResult.GetRequiredValue(table),
@@ -280,7 +280,7 @@ internal static class ColumnCommands
                 RequiredLevel = context.ParseResult.GetValue(common.Required),
             };
             var target = context.RequireTarget();
-            var client = context.Connect(target);
+            var client = context.ConnectForChanges(target);
             var schema = await context.LoadSchemaContextAsync(target, client, common.Solution, common.Language, cancellationToken).ConfigureAwait(false);
             var change = await new ColumnService(client)
                 .AddAsync(context.ParseResult.GetRequiredValue(common.Table), column, schema, cancellationToken).ConfigureAwait(false);
